@@ -1,0 +1,402 @@
+// ============================================================
+// FinTrade Domain Types — 1:1 Contract with fintrade-be
+// ============================================================
+
+export type OrderSide = "BUY" | "SELL";
+export type OrderType = "MARKET" | "LIMIT";
+export type OrderStatus =
+  | "QUEUED"
+  | "PENDING"
+  | "PARTIALLY_FILLED"
+  | "FILLED"
+  | "CANCELLED"
+  | "REJECTED";
+
+export type MarketMode = "SPOT" | "FUTURES";
+export type PositionSide = "LONG" | "SHORT";
+export type MarginMode = "ISOLATED" | "CROSS";
+export type BalanceType = "AVAILABLE" | "LOCKED";
+export type LedgerDirection = "CREDIT" | "DEBIT";
+export type LedgerReferenceType =
+  | "FAUCET"
+  | "DEPOSIT"
+  | "WITHDRAW"
+  | "ORDER_LOCK"
+  | "ORDER_UNLOCK"
+  | "TRADE_SETTLEMENT"
+  | "TRADING_FEE";
+
+export type BotType = "GRID_TRADING" | "ALPHA_SIGNAL" | "PORTFOLIO_REBALANCE";
+
+export type KlineInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+export type CandleInterval = "1s" | KlineInterval;
+
+export const CANDLE_INTERVALS: CandleInterval[] = [
+  "1s",
+  "1m",
+  "5m",
+  "15m",
+  "1h",
+  "4h",
+  "1d",
+];
+
+export const KLINE_INTERVALS: KlineInterval[] = [
+  "1m",
+  "5m",
+  "15m",
+  "1h",
+  "4h",
+  "1d",
+];
+
+export type UniverseTierName =
+  | "ALL"
+  | "TOP10"
+  | "TOP20"
+  | "TOP30"
+  | "TOP50"
+  | "TOP100";
+
+export const UNIVERSE_TIERS: UniverseTierName[] = [
+  "TOP10",
+  "TOP20",
+  "TOP30",
+  "TOP50",
+  "TOP100",
+  "ALL",
+];
+
+// ---- Auth ----
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  payload: {
+    sub: number;
+    username: string;
+  };
+  token: string;
+  expiresIn: number;
+}
+
+// ---- Pagination ----
+export interface PageMeta {
+  page: number;
+  take: number;
+  itemCount: number;
+  pageCount: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  meta: PageMeta;
+}
+
+// ---- Market Data ----
+export interface MarketSymbolInfo {
+  symbol: string;
+  baseCurrency: string;
+  quoteCurrency: string;
+  priceDecimals: number;
+  quantityDecimals: number;
+}
+
+export interface MarketTick {
+  symbol: string;
+  price: string;
+  quantity: string;
+  timestamp: number;
+  tradeId: string;
+  isBuyerMaker: boolean;
+}
+
+export interface Candlestick {
+  symbol: string;
+  interval: CandleInterval;
+  openTime: number;
+  closeTime: number;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+  quoteVolume?: string;
+  tradesCount: number;
+  isClosed: boolean;
+}
+
+export interface UniverseTierSummary {
+  universeName: UniverseTierName;
+  snapshotDate: string;
+  marketMode: MarketMode;
+  minAdv: string;
+  count: number;
+  symbols: string[];
+}
+
+export interface PipelineStatusResponse {
+  binanceIngestion: {
+    status: "CONNECTED" | "CONNECTING" | "RECONNECTING" | "DISCONNECTED";
+    reconnectAttempts: number;
+    totalTicksReceived: number;
+    totalMiniTickerBatchesReceived?: number;
+    totalKlinesReceived: number;
+    totalClosedKlinesReceived: number;
+    lastKlineLatencyMs: number | null;
+    avgKlineLatencyMs: number | null;
+    lastTickTimestamp: number | null;
+    lastTickTime: string | null;
+    subscribedSymbols: string[];
+    subscribedIntervals: string[];
+    demandKlineTargetsCount?: number;
+    totalSubscribedStreams?: number;
+  };
+  klineBackfill: {
+    isRunning: boolean;
+    lastWarmupAt: string | null;
+    lastGapBackfillAt: string | null;
+    totalBackfilledCandles: number;
+    configuredIntervals: string[];
+    warmupBars: number;
+    binanceRestUsedWeight1m: number;
+  };
+  candleStore: Record<string, unknown>;
+  kafkaPipeline: Record<string, unknown>;
+  universe?: {
+    isRefreshing: boolean;
+    supportedSymbolsCount: number;
+    lastExchangeSyncAt: string | null;
+    lastUniverseSyncAt: string | null;
+    tiers: Record<string, { snapshotDate: string; count: number }>;
+  };
+  timestamp: string;
+}
+
+// ---- Accounts & Double-Entry Ledger ----
+export interface AccountBalanceItem {
+  id: number;
+  currency: string;
+  availableBalance: string;
+  lockedBalance: string;
+  totalBalance: string;
+  updatedAt: string;
+}
+
+export interface GetBalancesResponse {
+  balances: AccountBalanceItem[];
+}
+
+export interface DepositFaucetRequest {
+  currency: string;
+  amount: string;
+}
+
+export interface AuditAccountResponse {
+  accountId: number;
+  userId: number;
+  currency: string;
+  isConsistent: boolean;
+  storedAvailableBalance: string;
+  calculatedAvailableFromLedger: string;
+  diffAvailable: string;
+  storedLockedBalance: string;
+  calculatedLockedFromLedger: string;
+  diffLocked: string;
+  totalLedgerEntriesCount: number;
+  auditedAt: string;
+}
+
+export interface LedgerEntry {
+  id: number;
+  accountId: number;
+  currency?: string;
+  transactionId: string;
+  referenceId: string;
+  referenceType: LedgerReferenceType;
+  balanceType: BalanceType;
+  direction: LedgerDirection;
+  amount: string;
+  balanceAfter: string;
+  note?: string | null;
+  createdAt: string;
+}
+
+// ---- Orders & Matching ----
+export interface CreateOrderRequest {
+  symbol: string;
+  side: OrderSide;
+  type: OrderType;
+  quantity: string;
+  price?: string;
+}
+
+export interface Order {
+  id: number;
+  userId: number;
+  idempotencyKey: string;
+  symbol: string;
+  side: OrderSide;
+  type: OrderType;
+  price: string;
+  quantity: string;
+  filledQuantity: string;
+  lockedCurrency: string;
+  lockedAmount: string;
+  marketMode?: MarketMode;
+  positionSide?: PositionSide | null;
+  leverage?: number;
+  reduceOnly?: boolean;
+  status: OrderStatus;
+  rejectReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateOrderResponse {
+  order: Order;
+  idempotentReplay: boolean;
+}
+
+export interface OrderBookLevel {
+  price: string;
+  quantity: string;
+  orderCount: number;
+}
+
+export interface OrderBookDepth {
+  symbol: string;
+  bids: OrderBookLevel[];
+  asks: OrderBookLevel[];
+  timestamp: number;
+}
+
+export interface Trade {
+  id: number;
+  symbol: string;
+  buyOrderId: number | null;
+  sellOrderId: number | null;
+  buyerId: number | null;
+  sellerId: number | null;
+  price: string;
+  quantity: string;
+  quoteAmount: string;
+  takerSide: OrderSide;
+  isSimulatedLiquidity: boolean;
+  createdAt: string;
+}
+
+// ---- Bots & Portfolio Positions ----
+export interface BotConfig {
+  id: number;
+  userId: number;
+  botType: BotType;
+  symbol: string;
+  name: string;
+  marketMode: MarketMode;
+  leverage: number;
+  parameters: Record<string, unknown>;
+  isActive: boolean;
+  realizedPnl: string;
+  totalTradesCount: number;
+  lastSignal: string | null;
+  lastRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBotRequest {
+  name: string;
+  botType: BotType;
+  symbol?: string;
+  marketMode?: MarketMode;
+  leverage?: number;
+  parameters: Record<string, unknown>;
+  autoStart?: boolean;
+}
+
+export interface EnrichedBotPosition {
+  id: number;
+  botId: number;
+  symbol: string;
+  marketMode: MarketMode;
+  positionSide: PositionSide;
+  quantity: string;
+  avgEntryPrice: string;
+  markPrice: string | null;
+  marketValueUsdt: string | null;
+  unrealizedPnl: string;
+  leverage: number;
+  marginMode: MarginMode;
+  isolatedMargin: string;
+  liquidationPrice: string | null;
+  updatedAt: string;
+}
+
+export interface RebalancePipelineStatus {
+  activePortfolioBots: number;
+  totalRebalancesReceived: number;
+  totalRebalancesExecuted: number;
+  totalSellOrdersTriggered: number;
+  totalBuyOrdersTriggered: number;
+  totalSkippedStale: number;
+  totalSkippedDuplicate: number;
+  totalSkippedDeadband: number;
+  totalSkippedMinNotional: number;
+  totalSkippedNoMatch: number;
+  totalOrderErrors: number;
+  lastRebalanceId: string | null;
+  lastRebalanceLatencyMs: number | null;
+  lastQueueLagMs: number | null;
+}
+
+export interface SignalPipelineStatus {
+  activeAlphaBots: number;
+  totalSignalsReceived: number;
+  totalOrdersTriggered: number;
+  totalSkippedStale: number;
+  totalSkippedDuplicate: number;
+  totalSkippedNoMatch: number;
+  totalOrderErrors: number;
+  lastSignalId: string | null;
+  lastSignalLatencyMs: number | null;
+  lastQueueLagMs: number | null;
+  rebalance?: RebalancePipelineStatus;
+}
+
+// ---- Realtime (Centrifugo) ----
+export type RealtimeConnectionState =
+  | "disconnected"
+  | "connecting"
+  | "connected";
+
+export interface CentrifugoTokenResponse {
+  token: string;
+  wsUrl: string;
+  userId: number;
+  expiresIn: number;
+}
+
+export interface CentrifugoSubscriptionTokenResponse {
+  token: string;
+  channel: string;
+  userId: number;
+  expiresIn: number;
+}
+
+export interface RealtimeGatewayStatus {
+  connected: boolean;
+  apiUrl: string;
+  wsUrl: string;
+  totalPublished: number;
+  totalErrors: number;
+  lastPublishTimestamp: number | null;
+  channels: {
+    publicNamespaces: string[];
+    personalNamespace: string;
+  };
+}
