@@ -37,7 +37,7 @@ export function ModeToggle() {
         onClick={() => setIsOpen(!isOpen)}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.95 }}
-        className="relative inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 transition-all duration-300 group border border-secondary/60 hover:border-secondary/80"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card transition-colors duration-200 hover:border-secondary/70 hover:bg-accent"
         aria-label="Toggle theme"
       >
         <AnimatePresence mode="wait">
@@ -62,7 +62,7 @@ export function ModeToggle() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: -10 }}
             transition={{ duration: 0.2 }}
-            className="absolute top-full right-0 mt-2 w-44 rounded-xl bg-white shadow-2xl border border-gray-100 overflow-hidden z-[1000] backdrop-blur-sm"
+            className="absolute top-full right-0 mt-2 w-40 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl overflow-hidden z-[1000] backdrop-blur-sm"
           >
             <div className="p-1">
               {themes.map((t, index) => {
@@ -76,21 +76,23 @@ export function ModeToggle() {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.05 }}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-200 ${
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 ${
                       isActive
-                        ? "bg-gradient-to-r from-blue-50 to-blue-100 text-blue-700 shadow-md"
-                        : "text-gray-700 hover:bg-gray-100"
+                        ? "bg-primary/15 text-primary"
+                        : "text-popover-foreground hover:bg-accent"
                     }`}
                   >
                     <ThemeIcon
-                      size={18}
-                      className={isActive ? "text-blue-600" : "text-gray-600"}
+                      size={16}
+                      className={
+                        isActive ? "text-primary" : "text-muted-foreground"
+                      }
                     />
                     <span>{t.label}</span>
                     {isActive && (
                       <motion.div
                         layoutId="active-indicator"
-                        className="ml-auto w-2 h-2 rounded-full bg-blue-600"
+                        className="ml-auto h-1.5 w-1.5 rounded-full bg-primary"
                         transition={{
                           type: "spring",
                           stiffness: 300,

@@ -34,6 +34,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-bull: var(--bull);
+  --color-bear: var(--bear);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -55,251 +57,200 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
+
+/* ==========================================================================
+   FinTrade Institutional Light Theme
+   - Cool Alabaster canvas + pure white trading panels
+   - Quant Cobalt Blue primary + Burnished Exchange Gold secondary
+   - Bull Emerald (#059669) & Bear Rose (#E11D48) reserved strictly for market signals
+   ========================================================================== */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.99 0.01 145);
-  --foreground: oklch(0.22 0.03 145);
-  --card: oklch(0.98 0.01 145);
-  --card-foreground: oklch(0.25 0.03 145);
-  --popover: oklch(1 0 145);
-  --popover-foreground: oklch(0.25 0.03 145);
-  --primary: oklch(0.7 0.22 145);
-  --primary-foreground: oklch(0.99 0.01 145);
-  --secondary: oklch(0.72 0.25 340);
-  --secondary-foreground: oklch(0.99 0.01 340);
-  --accent: oklch(0.9 0.03 145);
-  --accent-foreground: oklch(0.28 0.04 145);
-  --muted: oklch(0.94 0.015 145);
-  --muted-foreground: oklch(0.4 0.03 145);
-  --success: oklch(0.7 0.22 145);
-  --success-foreground: oklch(0.99 0.01 145);
-  --warning: oklch(0.82 0.19 90);
-  --warning-foreground: oklch(0.99 0.01 90);
-  --info: oklch(0.72 0.16 230);
-  --info-foreground: oklch(0.99 0.01 230);
-  --destructive: oklch(0.58 0.25 25);
-  --destructive-foreground: oklch(0.99 0.01 25);
-  --border: oklch(0.88 0.01 145);
-  --input: oklch(0.92 0.01 145);
-  --ring: oklch(0.7 0.22 145);
-  --disabled: oklch(0.93 0.01 145);
-  --disabled-foreground: oklch(0.65 0.02 145);
-  --chart-1: oklch(0.7 0.22 145);
-  --chart-2: oklch(0.72 0.25 340);
-  --chart-3: oklch(0.8 0.18 95);
-  --chart-4: oklch(0.6 0.2 35);
-  --chart-5: oklch(0.5 0.22 0);
-  --sidebar: oklch(0.985 0.01 145);
-  --sidebar-foreground: oklch(0.25 0.03 145);
-  --sidebar-primary: oklch(0.7 0.22 145);
-  --sidebar-primary-foreground: oklch(0.99 0.01 145);
-  --sidebar-accent: oklch(0.72 0.25 340);
-  --sidebar-accent-foreground: oklch(0.99 0.01 340);
-  --sidebar-border: oklch(0.88 0.01 145);
-  --sidebar-ring: oklch(0.7 0.22 145);
+  --radius: 0.5rem;
+
+  /* Surfaces */
+  --background: oklch(0.975 0.005 255);
+  --foreground: oklch(0.18 0.02 258);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.02 258);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.02 258);
+
+  /* Brand & Interactive */
+  --primary: oklch(0.54 0.2 258);
+  --primary-foreground: oklch(0.99 0.004 255);
+  --secondary: oklch(0.6 0.155 72);
+  --secondary-foreground: oklch(0.99 0.004 255);
+  --accent: oklch(0.935 0.012 255);
+  --accent-foreground: oklch(0.2 0.02 258);
+  --muted: oklch(0.945 0.008 255);
+  --muted-foreground: oklch(0.47 0.02 258);
+
+  /* Trading & Financial Semantics */
+  --bull: oklch(0.58 0.165 162);
+  --bear: oklch(0.57 0.22 18);
+  --success: oklch(0.58 0.165 162);
+  --success-foreground: oklch(0.99 0.004 162);
+  --warning: oklch(0.68 0.16 74);
+  --warning-foreground: oklch(0.99 0.004 74);
+  --info: oklch(0.58 0.145 225);
+  --info-foreground: oklch(0.99 0.004 225);
+  --destructive: oklch(0.57 0.22 18);
+  --destructive-foreground: oklch(0.99 0.004 18);
+
+  /* Borders & Inputs */
+  --border: oklch(0.885 0.01 255);
+  --input: oklch(0.9 0.01 255);
+  --ring: oklch(0.54 0.2 258);
+  --disabled: oklch(0.93 0.006 255);
+  --disabled-foreground: oklch(0.6 0.015 255);
+
+  /* Quant Charts */
+  --chart-1: oklch(0.54 0.2 258);
+  --chart-2: oklch(0.64 0.16 74);
+  --chart-3: oklch(0.58 0.165 162);
+  --chart-4: oklch(0.57 0.22 18);
+  --chart-5: oklch(0.56 0.19 292);
+
+  /* Sidebar */
+  --sidebar: oklch(0.985 0.004 255);
+  --sidebar-foreground: oklch(0.2 0.02 258);
+  --sidebar-primary: oklch(0.54 0.2 258);
+  --sidebar-primary-foreground: oklch(0.99 0.004 255);
+  --sidebar-accent: oklch(0.935 0.012 255);
+  --sidebar-accent-foreground: oklch(0.2 0.02 258);
+  --sidebar-border: oklch(0.885 0.01 255);
+  --sidebar-ring: oklch(0.54 0.2 258);
+
+  /* Subtle Institutional Gradients */
   --gradient-primary: linear-gradient(
     135deg,
-    oklch(0.7 0.22 145) 0%,
-    oklch(0.55 0.22 145) 100%
+    oklch(0.56 0.2 258) 0%,
+    oklch(0.47 0.19 266) 100%
   );
   --foreground-gradient-primary: linear-gradient(
     90deg,
-    oklch(0.68 0.22 145) 0%,
-    oklch(0.54 0.18 145) 100%
+    oklch(0.54 0.2 258) 0%,
+    oklch(0.58 0.145 225) 100%
   );
   --gradient-accent: linear-gradient(
-    151deg,
-    oklch(0.72 0.25 340) 2%,
-    oklch(0.65 0.23 340 / 0.4) 50%,
-    oklch(0.73 0.24 340) 99%
+    135deg,
+    oklch(0.68 0.16 76) 0%,
+    oklch(0.58 0.155 68) 100%
   );
   --foreground-gradient-accent: linear-gradient(
-    120deg,
-    oklch(0.7 0.25 340) 0%,
-    oklch(0.6 0.22 340) 100%
+    90deg,
+    oklch(0.64 0.16 74) 0%,
+    oklch(0.55 0.15 64) 100%
   );
   --gradient-border: linear-gradient(
-    151deg,
-    #ffffff 2%,
-    rgba(42, 208, 61, 0.3) 50%,
-    #ffffff 99%
+    135deg,
+    oklch(0.885 0.01 255) 0%,
+    oklch(0.54 0.2 258 / 0.35) 50%,
+    oklch(0.885 0.01 255) 100%
   );
   --foreground-gradient-border: linear-gradient(
     90deg,
-    oklch(0.7 0.22 145) 0%,
-    oklch(0.6 0.22 145) 50%,
-    oklch(0.7 0.22 145) 100%
+    oklch(0.54 0.2 258) 0%,
+    oklch(0.64 0.16 74) 50%,
+    oklch(0.54 0.2 258) 100%
   );
 }
 
+/* ==========================================================================
+   FinTrade Institutional Dark Theme (Default Trading Terminal)
+   - Deep Obsidian canvas (#0B0E14) + Elevated Charcoal panels (#131823)
+   - Zero green/pink tint on neutral surfaces -> candlesticks & orderbook depth pop cleanly
+   - Electric Quant Blue primary + Institutional Exchange Gold secondary
+   ========================================================================== */
 [data-theme="dark"] {
-  --radius: 0.625rem;
-  --background: oklch(0.15 0.015 145);
-  --foreground: oklch(0.96 0.01 145);
-  --card: oklch(0.2 0.015 145);
-  --card-foreground: oklch(0.95 0.01 145);
-  --popover: oklch(0.22 0.015 145);
-  --popover-foreground: oklch(0.95 0.01 145);
-  --primary: oklch(0.7 0.22 145);
-  --primary-foreground: oklch(0.99 0.01 145);
-  --secondary: oklch(0.73 0.26 340);
-  --secondary-foreground: oklch(0.99 0.01 340);
-  --accent: oklch(0.32 0.1 145);
-  --accent-foreground: oklch(0.95 0.01 145);
-  --muted: oklch(0.25 0.02 145);
-  --muted-foreground: oklch(0.8 0.01 145);
-  --success: oklch(0.7 0.18 145);
-  --success-foreground: oklch(0.99 0.01 145);
-  --warning: oklch(0.75 0.18 85);
-  --warning-foreground: oklch(0.99 0.01 85);
-  --info: oklch(0.65 0.15 220);
-  --info-foreground: oklch(0.99 0.01 220);
-  --destructive: oklch(0.52 0.25 25);
-  --border: oklch(0.32 0.01 145);
-  --input: oklch(0.32 0.01 145);
-  --ring: oklch(0.7 0.22 145);
-  --disabled: oklch(0.25 0.02 145);
-  --disabled-foreground: oklch(0.65 0.02 145);
-  --chart-1: oklch(0.68 0.22 145);
-  --chart-2: oklch(0.73 0.26 340);
-  --chart-3: oklch(0.8 0.18 95);
-  --chart-4: oklch(0.6 0.2 35);
-  --chart-5: oklch(0.5 0.22 0);
-  --sidebar: oklch(0.18 0.015 145);
-  --sidebar-foreground: oklch(0.95 0.01 145);
-  --sidebar-primary: oklch(0.7 0.22 145);
-  --sidebar-primary-foreground: oklch(0.99 0.01 145);
-  --sidebar-accent: oklch(0.73 0.26 340);
-  --sidebar-accent-foreground: oklch(0.99 0.01 340);
-  --sidebar-border: oklch(0.3 0.01 145);
-  --sidebar-ring: oklch(0.7 0.22 145);
+  --radius: 0.5rem;
+
+  /* Surfaces */
+  --background: oklch(0.14 0.014 258);
+  --foreground: oklch(0.955 0.008 255);
+  --card: oklch(0.185 0.016 258);
+  --card-foreground: oklch(0.95 0.008 255);
+  --popover: oklch(0.215 0.018 258);
+  --popover-foreground: oklch(0.95 0.008 255);
+
+  /* Brand & Interactive */
+  --primary: oklch(0.65 0.185 254);
+  --primary-foreground: oklch(0.985 0.004 255);
+  --secondary: oklch(0.79 0.155 82);
+  --secondary-foreground: oklch(0.15 0.014 258);
+  --accent: oklch(0.255 0.02 258);
+  --accent-foreground: oklch(0.96 0.008 255);
+  --muted: oklch(0.225 0.016 258);
+  --muted-foreground: oklch(0.69 0.016 255);
+
+  /* Trading & Financial Semantics (1:1 with Lightweight Charts) */
+  --bull: oklch(0.7 0.17 162);
+  --bear: oklch(0.64 0.215 16);
+  --success: oklch(0.7 0.17 162);
+  --success-foreground: oklch(0.14 0.015 162);
+  --warning: oklch(0.78 0.16 78);
+  --warning-foreground: oklch(0.16 0.015 78);
+  --info: oklch(0.72 0.14 218);
+  --info-foreground: oklch(0.14 0.015 218);
+  --destructive: oklch(0.64 0.215 16);
+  --destructive-foreground: oklch(0.985 0.004 16);
+
+  /* Borders & Inputs */
+  --border: oklch(0.29 0.018 258);
+  --input: oklch(0.29 0.018 258);
+  --ring: oklch(0.65 0.185 254);
+  --disabled: oklch(0.22 0.014 258);
+  --disabled-foreground: oklch(0.55 0.015 255);
+
+  /* Quant Charts */
+  --chart-1: oklch(0.65 0.185 254);
+  --chart-2: oklch(0.79 0.155 82);
+  --chart-3: oklch(0.7 0.17 162);
+  --chart-4: oklch(0.64 0.215 16);
+  --chart-5: oklch(0.68 0.18 292);
+
+  /* Sidebar */
+  --sidebar: oklch(0.165 0.015 258);
+  --sidebar-foreground: oklch(0.95 0.008 255);
+  --sidebar-primary: oklch(0.65 0.185 254);
+  --sidebar-primary-foreground: oklch(0.985 0.004 255);
+  --sidebar-accent: oklch(0.24 0.018 258);
+  --sidebar-accent-foreground: oklch(0.95 0.008 255);
+  --sidebar-border: oklch(0.28 0.016 258);
+  --sidebar-ring: oklch(0.65 0.185 254);
+
+  /* Subtle Institutional Gradients */
   --gradient-primary: linear-gradient(
     135deg,
-    oklch(0.6 0.22 145) 0%,
-    oklch(0.45 0.18 145) 100%
+    oklch(0.66 0.185 254) 0%,
+    oklch(0.55 0.19 264) 100%
   );
   --foreground-gradient-primary: linear-gradient(
     90deg,
-    oklch(0.68 0.22 145) 0%,
-    oklch(0.54 0.18 145) 100%
+    oklch(0.72 0.16 245) 0%,
+    oklch(0.74 0.14 215) 100%
   );
   --gradient-accent: linear-gradient(
-    151deg,
-    oklch(0.73 0.26 340) 2%,
-    oklch(0.66 0.24 340 / 0.4) 50%,
-    oklch(0.75 0.22 340) 99%
-  );
-  --foreground-gradient-accent: linear-gradient(
-    120deg,
-    oklch(0.7 0.26 340) 0%,
-    oklch(0.6 0.22 340) 100%
-  );
-  --gradient-border: linear-gradient(
-    151deg,
-    #000000 2%,
-    rgba(233, 77, 160, 0.3) 50%,
-    #000000 99%
-  );
-  --foreground-gradient-border: linear-gradient(
-    90deg,
-    oklch(0.73 0.26 340) 0%,
-    oklch(0.65 0.23 340) 50%,
-    oklch(0.73 0.26 340) 100%
-  );
-}
-
-[data-theme="spring"] {
-  --radius: 0.625rem;
-
-  --background: oklch(0.97 0.03 340); /* hồng phấn nhạt */
-  --foreground: oklch(0.22 0.02 345); /* chữ đậm vừa phải */
-
-  --card: oklch(0.98 0.02 340);
-  --card-foreground: oklch(0.25 0.02 345);
-
-  --popover: oklch(0.99 0.02 340);
-  --popover-foreground: oklch(0.25 0.02 345);
-
-  --primary: oklch(0.75 0.18 340); /* hồng đào sáng */
-  --primary-foreground: oklch(0.99 0.01 340);
-
-  --secondary: oklch(0.75 0.12 180); /* xanh ngọc nhạt */
-  --secondary-foreground: oklch(0.99 0.01 180);
-
-  --success: oklch(0.7 0.18 145);
-  --success-foreground: oklch(0.99 0.01 145);
-
-  --warning: oklch(0.8 0.16 85);
-  --warning-foreground: oklch(0.25 0.02 85);
-
-  --info: oklch(0.68 0.14 240);
-  --info-foreground: oklch(0.99 0.01 240);
-
-  --muted: oklch(0.93 0.02 340);
-  --muted-foreground: oklch(0.45 0.02 345);
-
-  --accent: oklch(0.9 0.04 320); /* hồng sữa pha tím */
-  --accent-foreground: oklch(0.25 0.02 320);
-
-  --destructive: oklch(0.58 0.22 25);
-  --border: oklch(0.86 0.015 340);
-  --input: oklch(0.86 0.015 340);
-  --ring: oklch(0.75 0.18 340);
-
-  --disabled: oklch(0.93 0.01 340);
-  --disabled-foreground: oklch(0.6 0.01 340);
-
-  --chart-1: oklch(0.75 0.18 340);
-  --chart-2: oklch(0.75 0.12 180);
-  --chart-3: oklch(0.8 0.16 95);
-  --chart-4: oklch(0.6 0.2 35);
-  --chart-5: oklch(0.65 0.16 320);
-
-  --sidebar: oklch(0.96 0.02 340);
-  --sidebar-foreground: oklch(0.25 0.02 345);
-  --sidebar-primary: oklch(0.75 0.18 340);
-  --sidebar-primary-foreground: oklch(0.99 0.01 340);
-  --sidebar-accent: oklch(0.75 0.12 180);
-  --sidebar-accent-foreground: oklch(0.99 0.01 180);
-  --sidebar-border: oklch(0.88 0.015 340);
-  --sidebar-ring: oklch(0.75 0.18 340);
-
-  --gradient-primary: linear-gradient(
     135deg,
-    oklch(0.75 0.18 340) 0%,
-    oklch(0.75 0.12 180) 100%
+    oklch(0.81 0.155 84) 0%,
+    oklch(0.72 0.155 72) 100%
   );
-  --foreground-gradient-primary: linear-gradient(
-    90deg,
-    oklch(0.75 0.18 340) 0%,
-    oklch(0.75 0.12 180) 100%
-  );
-
-  --gradient-accent: linear-gradient(
-    145deg,
-    oklch(0.78 0.16 310) 0%,
-    oklch(0.82 0.14 45 / 0.7) 45%,
-    oklch(0.75 0.18 340) 100%
-  );
-
   --foreground-gradient-accent: linear-gradient(
-    120deg,
-    oklch(0.82 0.14 45) 0%,
-    oklch(0.75 0.18 340) 100%
+    90deg,
+    oklch(0.82 0.155 84) 0%,
+    oklch(0.75 0.15 72) 100%
   );
-
   --gradient-border: linear-gradient(
-    151deg,
-    oklch(0.68 0.14 240) 0%,
-    oklch(0.9 0.04 320) 50%,
-    oklch(0.75 0.18 340) 100%
+    135deg,
+    oklch(0.29 0.018 258) 0%,
+    oklch(0.65 0.185 254 / 0.45) 50%,
+    oklch(0.29 0.018 258) 100%
   );
-
   --foreground-gradient-border: linear-gradient(
     90deg,
-    oklch(0.68 0.14 240) 0%,
-    oklch(0.9 0.04 320) 50%,
-    oklch(0.75 0.18 340) 100%
+    oklch(0.65 0.185 254) 0%,
+    oklch(0.79 0.155 82) 50%,
+    oklch(0.65 0.185 254) 100%
   );
 }
 
@@ -307,6 +258,7 @@
   * {
     @apply border-border outline-ring/50;
   }
+
   body {
     @apply bg-background text-foreground overflow-x-hidden !p-0 !m-0;
   }
@@ -315,22 +267,19 @@
     scrollbar-gutter: stable;
   }
 
+  /* Keep streaming prices, orderbook depths, and ledger amounts aligned without jitter */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
   .scrollbar-stable {
-    /* ----- Optional: giữ layout không nhảy khi có/không có scrollbar ----- */
     scrollbar-gutter: stable;
   }
-  /* Firefox */
-  /* * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--primary), transparent)
-      transparent;
-  } */
-  /* thin | auto | none */
 
-  /* ----- Chrome, Edge, Safari ----- */
+  /* Slim neutral scrollbars tailored for dense trading terminals */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
 
   ::-webkit-scrollbar-track {
@@ -338,7 +287,7 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+    background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: content-box;
@@ -346,7 +295,7 @@
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--primary) 50%, transparent);
+    background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
   }
 }
 
@@ -399,54 +348,3 @@
 .animate-ripple {
   animation: ripple 0.6s ease-out forwards;
 }
-
-/* 
-variables
-:root {
-  --radius: ;
-  --card: ;
-  --card-foreground: ;
-  --popover: ;
-  --popover-foreground: ;
-  --primary: ;
-  --primary-foreground: ;
-  --secondary: ;
-  --secondary-foreground: ;
-  --success: ;
-  --success-foreground: ;
-  --warning: ;
-  --warning-foreground: ;
-  --info: ;
-  --info-foreground: ;
-  --muted: ;
-  --muted-foreground: ;
-  --accent: ;
-  --accent-foreground: ;
-  --destructive: ;
-  --border: ;
-  --input: ;
-  --ring: ;
-  --disabled: ;
-  --disabled-foreground: ;
-  --chart-1: ;
-  --chart-2: ;
-  --chart-3: ;
-  --chart-4: ;
-  --chart-5: ;
-  --sidebar: ;
-  --sidebar-foreground: ;
-  --sidebar-primary: ;
-  --sidebar-primary-foreground: ;
-  --sidebar-accent: ;
-  --sidebar-accent-foreground: ;
-  --sidebar-border: ;
-  --sidebar-ring: ;
-  --background: ;
-  --foreground: ;
-  --gradient-primary: ;
-  --foreground-gradient-primary: ;
-  --gradient-accent: ;
-  --foreground-gradient-accent: ;
-  --gradient-border: ;
-  --foreground-gradient-border: ;
-} */
