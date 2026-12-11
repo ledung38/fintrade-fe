@@ -65,6 +65,81 @@ describe("FinTrade FE-2 Trade & Markets Components", () => {
       fireEvent.click(screen.getByText("95,000.00"));
       expect(onSelectPrice).toHaveBeenCalledWith("95000.00");
     });
+
+    it("highlights internal levels in Binance + Int mode and filters cleanly in Internal mode", () => {
+      const onChangeSource = jest.fn();
+      const mergedDepth = {
+        symbol: "BTCUSDT",
+        source: "merged" as const,
+        asks: [
+          {
+            price: "95100.00",
+            quantity: "2.50000",
+            orderCount: 1,
+            internalQuantity: "0.50000",
+            externalQuantity: "2.00000",
+          },
+          {
+            price: "95200.00",
+            quantity: "4.00000",
+            orderCount: 0,
+            internalQuantity: "0.00000",
+            externalQuantity: "4.00000",
+          },
+        ],
+        bids: [
+          {
+            price: "95000.00",
+            quantity: "3.00000",
+            orderCount: 0,
+            internalQuantity: "0.00000",
+            externalQuantity: "3.00000",
+          },
+        ],
+        timestamp: 1700000000000,
+      };
+
+      const { rerender } = render(
+        <OrderBookPanel
+          depth={mergedDepth}
+          markPrice="95050.00"
+          priceDecimals={2}
+          quantityDecimals={5}
+          baseCurrency="BTC"
+          quoteCurrency="USDT"
+          source="merged"
+          onChangeSource={onChangeSource}
+          onSelectPrice={jest.fn()}
+        />,
+      );
+
+      // Merged shows both Binance + Internal levels and marks internal row with dot
+      expect(screen.getByText("95,200.00")).toBeInTheDocument();
+      expect(screen.getByLabelText("Internal order level")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Internal" }));
+      expect(onChangeSource).toHaveBeenCalledWith("internal");
+
+      // Re-render in internal mode: only 95,100.00 (qty 0.50000) remains
+      rerender(
+        <OrderBookPanel
+          depth={mergedDepth}
+          markPrice="95050.00"
+          priceDecimals={2}
+          quantityDecimals={5}
+          baseCurrency="BTC"
+          quoteCurrency="USDT"
+          source="internal"
+          onChangeSource={onChangeSource}
+          onSelectPrice={jest.fn()}
+        />,
+      );
+
+      expect(screen.queryByText("95,200.00")).not.toBeInTheDocument();
+      expect(screen.getByText("95,100.00")).toBeInTheDocument();
+      expect(screen.getAllByText("0.50000")).toHaveLength(2); // size + cumulative total
+      expect(screen.getByText("Chưa có lệnh mua nội bộ")).toBeInTheDocument();
+    });
   });
 
   describe("OrderFormPanel", () => {

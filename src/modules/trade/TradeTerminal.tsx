@@ -22,6 +22,7 @@ import type {
   MarketTick,
   Order,
   OrderBookDepth,
+  OrderBookSource,
   Trade,
 } from "@/types/trading";
 import { CandlestickChart } from "./components/CandlestickChart";
@@ -92,6 +93,8 @@ export function TradeTerminal() {
   const [loadingCandles, setLoadingCandles] = useState(false);
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
+  const [orderBookSource, setOrderBookSource] =
+    useState<OrderBookSource>("merged");
   const [depth, setDepth] = useState<OrderBookDepth | null>(null);
   const [recentTrades, setRecentTrades] = useState<Trade[]>([]);
   const [balances, setBalances] = useState<AccountBalanceItem[]>([]);
@@ -107,6 +110,7 @@ export function TradeTerminal() {
   const latestCloseTimeRef = useRef<number | null>(null);
   const hasWsCandleStreamRef = useRef<boolean>(false);
   const hasWsTickStreamRef = useRef<boolean>(false);
+  const hasWsDepthStreamRef = useRef<boolean>(false);
   const rolloverFetchingRef = useRef<boolean>(false);
 
   // Sync ?symbol= query param on mount / URL change
@@ -201,6 +205,7 @@ export function TradeTerminal() {
     latestCloseTimeRef.current = null;
     hasWsCandleStreamRef.current = false;
     hasWsTickStreamRef.current = false;
+    hasWsDepthStreamRef.current = false;
     rolloverFetchingRef.current = false;
     setPriceDirection("flat");
 
@@ -210,9 +215,8 @@ export function TradeTerminal() {
         interval: selectedInterval,
         limit: 300,
       }),
-      matchingApi.getOrderBookDepth(selectedSymbol, 20),
       matchingApi.getRecentTrades(selectedSymbol, 40),
-    ]).then(([candleRes, depthRes, tradesRes]) => {
+    ]).then(([candleRes, tradesRes]) => {
       if (!active) return;
       const loaded = candleRes.status === "fulfilled" ? candleRes.value : [];
       setCandles(loaded);
@@ -222,7 +226,6 @@ export function TradeTerminal() {
       if (loaded.length === 0 || selectedInterval === "1s") {
         setHasMoreHistory(false);
       }
-      setDepth(depthRes.status === "fulfilled" ? depthRes.value : null);
       setRecentTrades(tradesRes.status === "fulfilled" ? tradesRes.value : []);
       setLoadingCandles(false);
     });
@@ -306,6 +309,7 @@ export function TradeTerminal() {
       CENTRIFUGO_CHANNELS.orderbook(selectedSymbol),
       (msg) => {
         if (msg?.type !== "DEPTH" || !msg.data) return;
+        hasWsDepthStreamRef.current = true;
         setDepth(msg.data);
       },
       { userId: userDetail?.id },
@@ -395,6 +399,39 @@ export function TradeTerminal() {
       clearInterval(timer);
     };
   }, [selectedSymbol, selectedInterval, upsertTick]);
+
+  // Refresh OrderBook when switching between Merged (Binance + Internal) & Internal
+  // and gently poll Binance L2 for non-featured altcoins that don't have WS @depth20
+  useEffect(() => {
+    let active = true;
+    void matchingApi
+      .getOrderBookDepth(selectedSymbol, 20, orderBookSource)
+      .then((next) => {
+        if (active) setDepth(next);
+      })
+      .catch(() => {});
+
+    if (orderBookSource !== "merged") {
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = setInterval(() => {
+      if (hasWsDepthStreamRef.current) return;
+      void matchingApi
+        .getOrderBookDepth(selectedSymbol, 20, "merged")
+        .then((next) => {
+          if (active) setDepth(next);
+        })
+        .catch(() => {});
+    }, 3000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [selectedSymbol, orderBookSource]);
 
   // Subscribe to private personal channel for instant Order & Balance updates
   useEffect(() => {
@@ -502,6 +539,8 @@ export function TradeTerminal() {
               quantityDecimals={currentSymbolInfo.quantityDecimals}
               baseCurrency={currentSymbolInfo.baseCurrency}
               quoteCurrency={currentSymbolInfo.quoteCurrency}
+              source={orderBookSource}
+              onChangeSource={setOrderBookSource}
               onSelectPrice={(px) => setClickedPrice(px)}
             />
           </div>
