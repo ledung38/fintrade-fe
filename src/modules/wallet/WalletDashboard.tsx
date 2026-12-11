@@ -25,6 +25,7 @@ import { AuditResultDialog } from "./components/AuditResultDialog";
 import { BinanceLiveWalletView } from "./components/BinanceLiveWalletView";
 import { FaucetDialog } from "./components/FaucetDialog";
 import { LedgerHistoryPanel } from "./components/LedgerHistoryPanel";
+import { PersonalEquityPanel } from "./components/PersonalEquityPanel";
 
 type WalletTab = "PAPER" | "BINANCE";
 
@@ -256,6 +257,9 @@ export function WalletDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Personal Equity Curve (Paper) */}
+      <PersonalEquityPanel refreshSignal={ledgerRefreshSignal} />
 
       {/* Balances Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-card">

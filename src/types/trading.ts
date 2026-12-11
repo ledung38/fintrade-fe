@@ -296,9 +296,12 @@ export interface Trade {
   sellOrderId: number | null;
   buyerId: number | null;
   sellerId: number | null;
+  botId?: number | null;
   price: string;
   quantity: string;
   quoteAmount: string;
+  buyerFee?: string;
+  sellerFee?: string;
   takerSide: OrderSide;
   isSimulatedLiquidity: boolean;
   createdAt: string;
@@ -464,4 +467,90 @@ export interface RealtimeGatewayStatus {
     publicNamespaces: string[];
     personalNamespace: string;
   };
+}
+
+// ---- Bot & Personal Profit Analytics + Self-Audit ----
+export type EquityRange = "24h" | "7d" | "30d" | "all";
+
+export interface EquityPoint {
+  timestamp: number;
+  equityUsdt: string;
+  realizedPnl: string;
+  unrealizedPnl: string;
+  totalPnl: string;
+  roiPct: string;
+  triggerSource?: string;
+}
+
+export interface BenchmarkPoint {
+  timestamp: number;
+  roiPct: string;
+  price: string;
+}
+
+export interface EquityMetrics {
+  initialCapitalUsdt: string;
+  latestEquityUsdt: string;
+  latestTotalPnl: string;
+  latestRoiPct: string;
+  peakEquityUsdt: string;
+  maxDrawdownPct: string;
+  snapshotCount: number;
+}
+
+export interface BotPositionAuditItem {
+  symbol: string;
+  replayedQuantity: string;
+  storedQuantity: string;
+  diffQuantity: string;
+  replayedAvgEntryPrice: string;
+  storedAvgEntryPrice: string;
+  isConsistent: boolean;
+}
+
+export interface BotAuditResult {
+  botId: number;
+  botName: string;
+  executionMode: ExecutionMode;
+  isConsistent: boolean;
+  storedRealizedPnl: string;
+  replayedRealizedPnl: string;
+  diffRealizedPnl: string;
+  totalFeesPaid: string;
+  totalTradesAudited: number;
+  positionsAudit: BotPositionAuditItem[];
+  auditedAt: string;
+}
+
+export interface BotEquityHistoryResponse {
+  botId: number;
+  botName: string;
+  botType: BotType;
+  executionMode: ExecutionMode;
+  range: EquityRange;
+  points: EquityPoint[];
+  benchmark: BenchmarkPoint[];
+  metrics: EquityMetrics;
+}
+
+export interface CompareBotSeriesItem {
+  botId: number;
+  botName: string;
+  executionMode: ExecutionMode;
+  metrics: EquityMetrics;
+  points: EquityPoint[];
+}
+
+export interface CompareBotsEquityResponse {
+  range: EquityRange;
+  series: CompareBotSeriesItem[];
+}
+
+export interface PersonalEquityHistoryResponse {
+  userId: number;
+  executionMode: ExecutionMode;
+  range: EquityRange;
+  points: EquityPoint[];
+  benchmark: BenchmarkPoint[];
+  metrics: EquityMetrics;
 }

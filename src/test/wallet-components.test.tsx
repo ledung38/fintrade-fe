@@ -10,7 +10,7 @@ import { AuditResultDialog } from "@/modules/wallet/components/AuditResultDialog
 import { BinanceLiveWalletView } from "@/modules/wallet/components/BinanceLiveWalletView";
 import { ExchangeCredentialsPanel } from "@/modules/wallet/components/ExchangeCredentialsPanel";
 import { FaucetDialog } from "@/modules/wallet/components/FaucetDialog";
-import { accountApi, exchangeApi, marketApi } from "@/services/fintrade";
+import { accountApi, botApi, exchangeApi, marketApi } from "@/services/fintrade";
 import useBoundStore from "@/stores";
 
 jest.mock("sonner", () => ({
@@ -45,6 +45,31 @@ describe("FinTrade FE-4 Wallet, Sandbox Faucet & Double-Entry Audit", () => {
       });
 
       jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([]);
+      jest.spyOn(botApi, "getPersonalEquityHistory").mockResolvedValue({
+        userId: 1,
+        executionMode: "PAPER",
+        range: "7d",
+        points: [
+          {
+            timestamp: 1_700_000_000_000,
+            equityUsdt: "55000.00000000",
+            realizedPnl: "2500.00000000",
+            unrealizedPnl: "0.00000000",
+            totalPnl: "2500.00000000",
+            roiPct: "25.000000",
+          },
+        ],
+        benchmark: [],
+        metrics: {
+          initialCapitalUsdt: "52500.00000000",
+          latestEquityUsdt: "55000.00000000",
+          latestTotalPnl: "2500.00000000",
+          latestRoiPct: "25.000000",
+          peakEquityUsdt: "56000.00000000",
+          maxDrawdownPct: "5.000000",
+          snapshotCount: 1,
+        },
+      });
       jest.spyOn(accountApi, "getBalances").mockResolvedValue({
         balances: [
           {
@@ -112,6 +137,8 @@ describe("FinTrade FE-4 Wallet, Sandbox Faucet & Double-Entry Audit", () => {
       });
 
       expect(screen.getByText("$45,000.00")).toBeInTheDocument();
+      expect(screen.getByText("+2,500.00 USDT")).toBeInTheDocument();
+      expect(screen.getByText("+25.00%")).toBeInTheDocument();
       expect(screen.getByText("faucet-1")).toBeInTheDocument();
       expect(screen.getByText("+10,000")).toBeInTheDocument();
     });

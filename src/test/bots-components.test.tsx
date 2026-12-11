@@ -7,7 +7,9 @@ import {
 } from "@testing-library/react";
 import { BotsDashboard } from "@/modules/bots/BotsDashboard";
 import { BotPositionsDrawer } from "@/modules/bots/components/BotPositionsDrawer";
+import { normalizeLineData } from "@/modules/bots/components/BotProfitChart";
 import { CreateBotDialog } from "@/modules/bots/components/CreateBotDialog";
+import { MultiBotComparePanel } from "@/modules/bots/components/MultiBotComparePanel";
 import {
   botApi,
   exchangeApi,
@@ -197,6 +199,181 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
       expect(screen.getByText("$6,780.00")).toBeInTheDocument();
       // Total Unrealized PnL: 100.10 + (-20.00) = +80.10 USDT
       expect(screen.getByText("+80.10 USDT")).toBeInTheDocument();
+    });
+
+    it("switches to Trades & Self-Audit tab and verifies deterministic trade replay", async () => {
+      jest.spyOn(botApi, "getBotPositions").mockResolvedValue([]);
+      jest.spyOn(botApi, "getBotTrades").mockResolvedValue([
+        {
+          id: 501,
+          symbol: "BTCUSDT",
+          buyOrderId: 10,
+          sellOrderId: null,
+          buyerId: 1,
+          sellerId: null,
+          botId: 10,
+          price: "95000.00000000",
+          quantity: "0.10000000",
+          quoteAmount: "9500.00000000",
+          takerSide: "BUY",
+          isSimulatedLiquidity: true,
+          createdAt: "2026-12-10T03:00:00.000Z",
+        },
+      ]);
+      const auditSpy = jest.spyOn(botApi, "auditBot").mockResolvedValue({
+        botId: 10,
+        botName: "Combo Spot TOP30 1h",
+        executionMode: "PAPER",
+        isConsistent: true,
+        storedRealizedPnl: "125.45000000",
+        replayedRealizedPnl: "125.45000000",
+        diffRealizedPnl: "0.00000000",
+        totalFeesPaid: "9.50000000",
+        totalTradesAudited: 1,
+        positionsAudit: [
+          {
+            symbol: "BTCUSDT",
+            replayedQuantity: "0.10000000",
+            storedQuantity: "0.10000000",
+            diffQuantity: "0.00000000",
+            replayedAvgEntryPrice: "95000.00000000",
+            storedAvgEntryPrice: "95000.00000000",
+            isConsistent: true,
+          },
+        ],
+        auditedAt: "2026-12-10T03:05:00.000Z",
+      });
+
+      render(
+        <BotPositionsDrawer
+          bot={MOCK_PORTFOLIO_BOT}
+          initialTab="AUDIT"
+          onClose={jest.fn()}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("$9,500.00")).toBeInTheDocument();
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Run Bot Self-Audit/i }),
+      );
+
+      await waitFor(() => {
+        expect(auditSpy).toHaveBeenCalledWith(10);
+      });
+      expect(
+        screen.getByText(/CONSISTENT — Profit & vị thế khớp 100%/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1 trades replayed")).toBeInTheDocument();
+    });
+
+    it("renders Profit Chart & Quant Metrics when opened on CHART tab", async () => {
+      jest.spyOn(botApi, "getBotEquityHistory").mockResolvedValue({
+        botId: 10,
+        botName: "Combo Spot TOP30 1h",
+        botType: "PORTFOLIO_REBALANCE",
+        executionMode: "PAPER",
+        range: "7d",
+        points: [
+          {
+            timestamp: 1_700_000_000_000,
+            equityUsdt: "10000.00000000",
+            realizedPnl: "0.00000000",
+            unrealizedPnl: "0.00000000",
+            totalPnl: "0.00000000",
+            roiPct: "0.000000",
+          },
+          {
+            timestamp: 1_700_003_600_000,
+            equityUsdt: "11250.00000000",
+            realizedPnl: "1250.00000000",
+            unrealizedPnl: "0.00000000",
+            totalPnl: "1250.00000000",
+            roiPct: "12.500000",
+          },
+        ],
+        benchmark: [],
+        metrics: {
+          initialCapitalUsdt: "10000.00000000",
+          latestEquityUsdt: "11250.00000000",
+          latestTotalPnl: "1250.00000000",
+          latestRoiPct: "12.500000",
+          peakEquityUsdt: "11500.00000000",
+          maxDrawdownPct: "4.200000",
+          snapshotCount: 2,
+        },
+      });
+
+      render(
+        <BotPositionsDrawer
+          bot={MOCK_PORTFOLIO_BOT}
+          initialTab="CHART"
+          onClose={jest.fn()}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("+1,250.00 USDT")).toBeInTheDocument();
+      });
+      expect(screen.getByText("+12.50%")).toBeInTheDocument();
+      expect(screen.getByText("-4.20%")).toBeInTheDocument();
+      expect(screen.getByText("$11,500.00")).toBeInTheDocument();
+    });
+  });
+
+  describe("MultiBotComparePanel & normalizeLineData", () => {
+    it("compares multiple bots ROI% and metrics in table", async () => {
+      jest.spyOn(botApi, "compareBotsEquity").mockResolvedValue({
+        range: "7d",
+        series: [
+          {
+            botId: 10,
+            botName: "Combo Spot TOP30 1h",
+            executionMode: "PAPER",
+            metrics: {
+              initialCapitalUsdt: "10000.00000000",
+              latestEquityUsdt: "11000.00000000",
+              latestTotalPnl: "1000.00000000",
+              latestRoiPct: "10.000000",
+              peakEquityUsdt: "11200.00000000",
+              maxDrawdownPct: "3.500000",
+              snapshotCount: 10,
+            },
+            points: [
+              {
+                timestamp: 1_700_000_000_000,
+                equityUsdt: "11000.00000000",
+                realizedPnl: "1000.00000000",
+                unrealizedPnl: "0.00000000",
+                totalPnl: "1000.00000000",
+                roiPct: "10.000000",
+              },
+            ],
+          },
+        ],
+      });
+
+      render(<MultiBotComparePanel bots={[MOCK_PORTFOLIO_BOT, MOCK_GRID_BOT]} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("+10.00%")).toBeInTheDocument();
+      });
+      expect(screen.getByText("-3.50%")).toBeInTheDocument();
+      expect(screen.getByText("$11,200.00")).toBeInTheDocument();
+    });
+
+    it("deduplicates same-second timestamps and sorts ascending for lightweight-charts", () => {
+      const normalized = normalizeLineData([
+        { timestamp: 20_000, value: "5.5" },
+        { timestamp: 10_000, value: "1.0" },
+        { timestamp: 10_500, value: "2.5" },
+      ]);
+      expect(normalized).toEqual([
+        { time: 10, value: 2.5 },
+        { time: 20, value: 5.5 },
+      ]);
     });
   });
 

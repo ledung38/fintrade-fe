@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import BigNumber from "bignumber.js";
 import {
   Activity,
+  BarChart3,
   Bot,
   Layers,
+  LineChart,
   Play,
   Plus,
   RefreshCw,
@@ -29,11 +31,15 @@ import type {
   RealtimeGatewayStatus,
   SignalPipelineStatus,
 } from "@/types/trading";
-import { BotPositionsDrawer } from "./components/BotPositionsDrawer";
+import {
+  BotPositionsDrawer,
+  type BotDrawerTab,
+} from "./components/BotPositionsDrawer";
 import { CreateBotDialog } from "./components/CreateBotDialog";
+import { MultiBotComparePanel } from "./components/MultiBotComparePanel";
 import { PipelineHealthPanel } from "./components/PipelineHealthPanel";
 
-type ActiveTab = "BOTS" | "HEALTH";
+type ActiveTab = "BOTS" | "COMPARE" | "HEALTH";
 type TypeFilter = "ALL" | BotType;
 
 const BOT_TYPE_LABELS: Record<BotType, string> = {
@@ -82,6 +88,8 @@ export function BotsDashboard() {
   const [busyBotId, setBusyBotId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [positionsBot, setPositionsBot] = useState<BotConfig | null>(null);
+  const [drawerInitialTab, setDrawerInitialTab] =
+    useState<BotDrawerTab>("POSITIONS");
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -269,6 +277,19 @@ export function BotsDashboard() {
           >
             <Bot className="h-3.5 w-3.5" />
             <span>My Bots ({bots.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("COMPARE")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors",
+              activeTab === "COMPARE"
+                ? "bg-primary text-primary-foreground"
+                : "bg-card text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Performance Compare</span>
           </button>
           <button
             type="button"
@@ -465,7 +486,23 @@ export function BotsDashboard() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => setPositionsBot(bot)}
+                              onClick={() => {
+                                setDrawerInitialTab("CHART");
+                                setPositionsBot(bot);
+                              }}
+                            >
+                              <LineChart className="h-3.5 w-3.5 text-primary" />
+                              <span>Profit</span>
+                            </Button>
+
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setDrawerInitialTab("POSITIONS");
+                                setPositionsBot(bot);
+                              }}
                             >
                               <Layers className="h-3.5 w-3.5" />
                               <span>Positions</span>
@@ -492,6 +529,8 @@ export function BotsDashboard() {
             </table>
           </div>
         </div>
+      ) : activeTab === "COMPARE" ? (
+        <MultiBotComparePanel bots={bots} />
       ) : (
         <PipelineHealthPanel
           signalStatus={signalStatus}
@@ -516,6 +555,7 @@ export function BotsDashboard() {
 
       <BotPositionsDrawer
         bot={positionsBot}
+        initialTab={drawerInitialTab}
         onClose={() => setPositionsBot(null)}
       />
     </div>

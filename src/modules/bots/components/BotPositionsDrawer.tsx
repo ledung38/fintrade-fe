@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import BigNumber from "bignumber.js";
-import { ArrowUpRight, Layers, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  Layers,
+  LineChart,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import {
@@ -15,22 +23,70 @@ import {
 } from "@/components/ui/Dialog";
 import { Routes } from "@/lib/enum/routes";
 import { cn } from "@/lib/utils";
+import { formatDisplayDateTime } from "@/lib/utils/datetime";
 import { formatFinancial, toBigNumber } from "@/lib/utils/financial";
 import { botApi } from "@/services/fintrade";
-import type { BotConfig, EnrichedBotPosition } from "@/types/trading";
+import useBoundStore from "@/stores";
+import type {
+  BotAuditResult,
+  BotConfig,
+  BotEquityHistoryResponse,
+  EnrichedBotPosition,
+  EquityRange,
+  Trade,
+} from "@/types/trading";
+import { BotProfitChart } from "./BotProfitChart";
+
+export type BotDrawerTab = "POSITIONS" | "CHART" | "AUDIT";
 
 interface BotPositionsDrawerProps {
   bot: BotConfig | null;
+  initialTab?: BotDrawerTab;
   onClose: () => void;
 }
 
-export function BotPositionsDrawer({ bot, onClose }: BotPositionsDrawerProps) {
+const RANGES: EquityRange[] = ["24h", "7d", "30d", "all"];
+
+export function BotPositionsDrawer({
+  bot,
+  initialTab = "POSITIONS",
+  onClose,
+}: BotPositionsDrawerProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
+
+  const [activeTab, setActiveTab] = useState<BotDrawerTab>(initialTab);
   const [positions, setPositions] = useState<EnrichedBotPosition[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadingPositions, setLoadingPositions] = useState(false);
+
+  // Profit Chart state
+  const [range, setRange] = useState<EquityRange>("7d");
+  const [metricMode, setMetricMode] = useState<"pnl" | "roi">("pnl");
+  const [showBenchmark, setShowBenchmark] = useState(false);
+  const [equityHistory, setEquityHistory] =
+    useState<BotEquityHistoryResponse | null>(null);
+  const [loadingEquity, setLoadingEquity] = useState(false);
+
+  // Trades & Self-Audit state
+  const [trades, setTrades] = useState<Trade[]>([]);
+  const [loadingTrades, setLoadingTrades] = useState(false);
+  const [auditResult, setAuditResult] = useState<BotAuditResult | null>(null);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+
+  useEffect(() => {
+    if (bot) {
+      setActiveTab(initialTab);
+      setAuditResult(null);
+    } else {
+      setPositions([]);
+      setEquityHistory(null);
+      setTrades([]);
+      setAuditResult(null);
+    }
+  }, [bot, initialTab]);
 
   const loadPositions = useCallback(async () => {
     if (!bot) return;
-    setLoading(true);
+    setLoadingPositions(true);
     try {
       const data = await botApi.getBotPositions(bot.id);
       setPositions(data);
@@ -39,17 +95,80 @@ export function BotPositionsDrawer({ bot, onClose }: BotPositionsDrawerProps) {
         err instanceof Error ? err.message : "Không tải được vị thế của bot";
       toast.error(msg);
     } finally {
-      setLoading(false);
+      setLoadingPositions(false);
+    }
+  }, [bot]);
+
+  const loadEquityHistory = useCallback(async () => {
+    if (!bot) return;
+    setLoadingEquity(true);
+    try {
+      const res = await botApi.getBotEquityHistory(
+        bot.id,
+        range,
+        showBenchmark && metricMode === "roi",
+      );
+      setEquityHistory(res);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Không tải được dữ liệu biểu đồ lợi nhuận của bot",
+      );
+    } finally {
+      setLoadingEquity(false);
+    }
+  }, [bot, range, showBenchmark, metricMode]);
+
+  const loadTrades = useCallback(async () => {
+    if (!bot) return;
+    setLoadingTrades(true);
+    try {
+      const data = await botApi.getBotTrades(bot.id, 100);
+      setTrades(data);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Không tải được lịch sử lệnh khớp của bot",
+      );
+    } finally {
+      setLoadingTrades(false);
+    }
+  }, [bot]);
+
+  const runSelfAudit = useCallback(async () => {
+    if (!bot) return;
+    setLoadingAudit(true);
+    try {
+      const res = await botApi.auditBot(bot.id);
+      setAuditResult(res);
+      if (res.isConsistent) {
+        toast.success(
+          `Bot Self-Audit khớp 100% (${res.totalTradesAudited} lệnh khớp)`,
+        );
+      } else {
+        toast.error("Phát hiện chênh lệch giữa sổ trade gốc và trạng thái bot!");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Không thể chạy Bot Self-Audit",
+      );
+    } finally {
+      setLoadingAudit(false);
     }
   }, [bot]);
 
   useEffect(() => {
-    if (bot) {
+    if (!bot) return;
+    if (activeTab === "POSITIONS") {
       void loadPositions();
-    } else {
-      setPositions([]);
+    } else if (activeTab === "CHART") {
+      void loadEquityHistory();
+    } else if (activeTab === "AUDIT") {
+      void loadTrades();
     }
-  }, [bot, loadPositions]);
+  }, [bot, activeTab, loadPositions, loadEquityHistory, loadTrades]);
 
   const { totalMarketValue, totalUnrealizedPnl, pnlPositive } = useMemo(() => {
     let mv = new BigNumber(0);
@@ -74,6 +193,14 @@ export function BotPositionsDrawer({ bot, onClose }: BotPositionsDrawerProps) {
     );
   }, [bot]);
 
+  const handleRefreshCurrentTab = () => {
+    if (activeTab === "POSITIONS") void loadPositions();
+    else if (activeTab === "CHART") void loadEquityHistory();
+    else void loadTrades();
+  };
+
+  const isRefreshing = loadingPositions || loadingEquity || loadingTrades;
+
   return (
     <Dialog open={bot !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card text-foreground sm:max-w-4xl">
@@ -83,21 +210,23 @@ export function BotPositionsDrawer({ bot, onClose }: BotPositionsDrawerProps) {
               <DialogTitle className="flex items-center gap-2 text-foreground">
                 <Layers className="h-5 w-5 text-primary" />
                 <span>
-                  Vị thế cô lập (bot_position) — {bot?.name ?? ""}
+                  Chi tiết & Hiệu suất Bot — {bot?.name ?? ""}
                 </span>
               </DialogTitle>
               <DialogDescription className="mt-1">
-                Sổ vị thế riêng của Bot #{bot?.id} ({bot?.botType} •{" "}
-                {bot?.marketMode} {bot?.leverage ?? 1}x), tách biệt hoàn toàn
-                khỏi lệnh thủ công trên cùng ví.
+                Bot #{bot?.id} ({bot?.botType} • {bot?.marketMode}{" "}
+                {bot?.leverage ?? 1}x • {bot?.executionMode ?? "PAPER"}) — Theo
+                dõi đường cong lợi nhuận, vị thế cô lập{" "}
+                <code className="font-mono">bot_position</code> và tự kiểm toán
+                từ bảng <code className="font-mono">trade</code> gốc.
               </DialogDescription>
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              loading={loading}
-              onClick={() => void loadPositions()}
+              loading={isRefreshing}
+              onClick={handleRefreshCurrentTab}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Làm mới</span>
@@ -122,146 +251,608 @@ export function BotPositionsDrawer({ bot, onClose }: BotPositionsDrawerProps) {
           </div>
         )}
 
-        {/* Mark-to-Market KPI Strip */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-background p-3.5">
-            <div className="text-[11px] uppercase text-muted-foreground">
-              Open Positions
-            </div>
-            <div className="mt-1 font-mono text-lg font-bold text-foreground">
-              {positions.length}
-            </div>
-          </div>
+        {/* Drawer Sub-Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("CHART")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+              activeTab === "CHART"
+                ? "bg-primary text-primary-foreground"
+                : "bg-background text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <LineChart className="h-3.5 w-3.5" />
+            <span>Profit Chart & Metrics</span>
+          </button>
 
-          <div className="rounded-xl border border-border bg-background p-3.5">
-            <div className="text-[11px] uppercase text-muted-foreground">
-              Total Market Value (USDT)
-            </div>
-            <div className="mt-1 font-mono text-lg font-bold text-foreground">
-              ${formatFinancial(totalMarketValue, 2)}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("POSITIONS")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+              activeTab === "POSITIONS"
+                ? "bg-primary text-primary-foreground"
+                : "bg-background text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Positions ({positions.length})</span>
+          </button>
 
-          <div className="rounded-xl border border-border bg-background p-3.5">
-            <div className="text-[11px] uppercase text-muted-foreground">
-              Unrealized PnL (Mark-to-Market)
-            </div>
-            <div
-              className={cn(
-                "mt-1 font-mono text-lg font-bold",
-                pnlPositive ? "text-emerald-500" : "text-rose-500",
-              )}
-            >
-              {formatFinancial(totalUnrealizedPnl, 2, { showSign: true })} USDT
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("AUDIT")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+              activeTab === "AUDIT"
+                ? "bg-primary text-primary-foreground"
+                : "bg-background text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Trades & Self-Audit</span>
+          </button>
         </div>
 
-        {/* Positions Table */}
-        <div className="overflow-hidden rounded-xl border border-border bg-background">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-3.5 py-2.5">Symbol</th>
-                  <th className="px-3.5 py-2.5">Side</th>
-                  <th className="px-3.5 py-2.5 text-right">Qty</th>
-                  <th className="px-3.5 py-2.5 text-right">Avg Entry</th>
-                  <th className="px-3.5 py-2.5 text-right">Mark Price</th>
-                  <th className="px-3.5 py-2.5 text-right">Value (USDT)</th>
-                  <th className="px-3.5 py-2.5 text-right">Unrealized PnL</th>
-                  <th className="px-3.5 py-2.5 text-right">Trade</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {positions.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="px-4 py-10 text-center font-sans text-sm text-muted-foreground"
-                    >
-                      {loading
-                        ? "Đang tải vị thế bot..."
-                        : "Bot hiện chưa nắm giữ vị thế coin nào (100% USDT)."}
-                    </td>
-                  </tr>
-                ) : (
-                  positions.map((pos) => {
-                    const isPosPnl = toBigNumber(
-                      pos.unrealizedPnl,
-                    ).isGreaterThanOrEqualTo(0);
-                    return (
-                      <tr
-                        key={pos.id}
-                        className="transition-colors hover:bg-accent/40"
-                      >
-                        <td className="px-3.5 py-2.5 font-semibold text-foreground">
-                          <div>{pos.symbol}</div>
-                          <div className="text-[10px] font-normal text-muted-foreground">
-                            {pos.marketMode} • {pos.leverage}x ({pos.marginMode})
-                          </div>
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          <span
-                            className={cn(
-                              "rounded px-1.5 py-0.5 text-[10px] font-semibold",
-                              pos.positionSide === "LONG"
-                                ? "bg-emerald-500/15 text-emerald-500"
-                                : "bg-rose-500/15 text-rose-500",
-                            )}
-                          >
-                            {pos.positionSide}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right text-foreground">
-                          {formatFinancial(pos.quantity, 5, {
-                            trimTrailingZeros: true,
-                          })}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right text-muted-foreground">
-                          {formatFinancial(pos.avgEntryPrice, 4, {
-                            trimTrailingZeros: true,
-                          })}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right text-foreground">
-                          {pos.markPrice
-                            ? formatFinancial(pos.markPrice, 4, {
-                                trimTrailingZeros: true,
-                              })
-                            : "--"}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right font-medium text-foreground">
-                          {pos.marketValueUsdt
-                            ? `$${formatFinancial(pos.marketValueUsdt, 2)}`
-                            : "--"}
-                        </td>
+        {/* TAB 1: PROFIT CHART & METRICS */}
+        {activeTab === "CHART" && (
+          <div className="space-y-4">
+            {/* Controls Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center rounded-lg border border-border bg-background p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMetricMode("pnl")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors",
+                      metricMode === "pnl"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    PnL (USDT)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMetricMode("roi")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors",
+                      metricMode === "roi"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    ROI (%)
+                  </button>
+                </div>
+
+                {metricMode === "roi" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBenchmark((v) => !v)}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors",
+                      showBenchmark
+                        ? "border-amber-500/60 bg-amber-500/15 text-amber-500"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {showBenchmark ? "✓ BTCUSDT Benchmark" : "+ BTCUSDT Benchmark"}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center rounded-lg border border-border bg-background p-0.5">
+                {RANGES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRange(r)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold uppercase transition-colors",
+                      range === r
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quant KPI Cards */}
+            {equityHistory && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="text-[11px] uppercase text-muted-foreground">
+                    Net PnL
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-1 font-mono text-base font-bold",
+                      toBigNumber(
+                        equityHistory.metrics.latestTotalPnl,
+                      ).isGreaterThanOrEqualTo(0)
+                        ? "text-emerald-500"
+                        : "text-rose-500",
+                    )}
+                  >
+                    {formatFinancial(equityHistory.metrics.latestTotalPnl, 2, {
+                      showSign: true,
+                    })}{" "}
+                    USDT
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="text-[11px] uppercase text-muted-foreground">
+                    ROI %
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-1 font-mono text-base font-bold",
+                      toBigNumber(
+                        equityHistory.metrics.latestRoiPct,
+                      ).isGreaterThanOrEqualTo(0)
+                        ? "text-emerald-500"
+                        : "text-rose-500",
+                    )}
+                  >
+                    {formatFinancial(equityHistory.metrics.latestRoiPct, 2, {
+                      showSign: true,
+                    })}
+                    %
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="text-[11px] uppercase text-muted-foreground">
+                    Max Drawdown
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold text-amber-500">
+                    -{formatFinancial(equityHistory.metrics.maxDrawdownPct, 2)}%
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="text-[11px] uppercase text-muted-foreground">
+                    Peak Equity
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold text-foreground">
+                    ${formatFinancial(equityHistory.metrics.peakEquityUsdt, 2)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Profit Curve */}
+            <BotProfitChart
+              points={equityHistory?.points ?? []}
+              benchmark={
+                metricMode === "roi" && showBenchmark
+                  ? equityHistory?.benchmark ?? []
+                  : []
+              }
+              metricMode={metricMode}
+              timezone={displayTimezone}
+              height={280}
+              loading={loadingEquity}
+            />
+          </div>
+        )}
+
+        {/* TAB 2: ISOLATED POSITIONS */}
+        {activeTab === "POSITIONS" && (
+          <div className="space-y-4">
+            {/* Mark-to-Market KPI Strip */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-border bg-background p-3.5">
+                <div className="text-[11px] uppercase text-muted-foreground">
+                  Open Positions
+                </div>
+                <div className="mt-1 font-mono text-lg font-bold text-foreground">
+                  {positions.length}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background p-3.5">
+                <div className="text-[11px] uppercase text-muted-foreground">
+                  Total Market Value (USDT)
+                </div>
+                <div className="mt-1 font-mono text-lg font-bold text-foreground">
+                  ${formatFinancial(totalMarketValue, 2)}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background p-3.5">
+                <div className="text-[11px] uppercase text-muted-foreground">
+                  Unrealized PnL (Mark-to-Market)
+                </div>
+                <div
+                  className={cn(
+                    "mt-1 font-mono text-lg font-bold",
+                    pnlPositive ? "text-emerald-500" : "text-rose-500",
+                  )}
+                >
+                  {formatFinancial(totalUnrealizedPnl, 2, { showSign: true })}{" "}
+                  USDT
+                </div>
+              </div>
+            </div>
+
+            {/* Positions Table */}
+            <div className="overflow-hidden rounded-xl border border-border bg-background">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="border-b border-border bg-muted/40 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Symbol</th>
+                      <th className="px-3.5 py-2.5">Side</th>
+                      <th className="px-3.5 py-2.5 text-right">Qty</th>
+                      <th className="px-3.5 py-2.5 text-right">Avg Entry</th>
+                      <th className="px-3.5 py-2.5 text-right">Mark Price</th>
+                      <th className="px-3.5 py-2.5 text-right">Value (USDT)</th>
+                      <th className="px-3.5 py-2.5 text-right">
+                        Unrealized PnL
+                      </th>
+                      <th className="px-3.5 py-2.5 text-right">Trade</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {positions.length === 0 ? (
+                      <tr>
                         <td
-                          className={cn(
-                            "px-3.5 py-2.5 text-right font-semibold",
-                            isPosPnl ? "text-emerald-500" : "text-rose-500",
-                          )}
+                          colSpan={8}
+                          className="px-4 py-10 text-center font-sans text-sm text-muted-foreground"
                         >
-                          {formatFinancial(pos.unrealizedPnl, 2, {
-                            showSign: true,
-                          })}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right">
-                          <Link
-                            href={`${Routes.TRADE}?symbol=${encodeURIComponent(pos.symbol)}`}
-                            className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline"
-                          >
-                            <span>Chart</span>
-                            <ArrowUpRight className="h-3 w-3" />
-                          </Link>
+                          {loadingPositions
+                            ? "Đang tải vị thế bot..."
+                            : "Bot hiện chưa nắm giữ vị thế coin nào (100% USDT)."}
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    ) : (
+                      positions.map((pos) => {
+                        const isPosPnl = toBigNumber(
+                          pos.unrealizedPnl,
+                        ).isGreaterThanOrEqualTo(0);
+                        return (
+                          <tr
+                            key={pos.id}
+                            className="transition-colors hover:bg-accent/40"
+                          >
+                            <td className="px-3.5 py-2.5 font-semibold text-foreground">
+                              <div>{pos.symbol}</div>
+                              <div className="text-[10px] font-normal text-muted-foreground">
+                                {pos.marketMode} • {pos.leverage}x (
+                                {pos.marginMode})
+                              </div>
+                            </td>
+                            <td className="px-3.5 py-2.5">
+                              <span
+                                className={cn(
+                                  "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                                  pos.positionSide === "LONG"
+                                    ? "bg-emerald-500/15 text-emerald-500"
+                                    : "bg-rose-500/15 text-rose-500",
+                                )}
+                              >
+                                {pos.positionSide}
+                              </span>
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right text-foreground">
+                              {formatFinancial(pos.quantity, 5, {
+                                trimTrailingZeros: true,
+                              })}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right text-muted-foreground">
+                              {formatFinancial(pos.avgEntryPrice, 4, {
+                                trimTrailingZeros: true,
+                              })}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right text-foreground">
+                              {pos.markPrice
+                                ? formatFinancial(pos.markPrice, 4, {
+                                    trimTrailingZeros: true,
+                                  })
+                                : "--"}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-medium text-foreground">
+                              {pos.marketValueUsdt
+                                ? `$${formatFinancial(pos.marketValueUsdt, 2)}`
+                                : "--"}
+                            </td>
+                            <td
+                              className={cn(
+                                "px-3.5 py-2.5 text-right font-semibold",
+                                isPosPnl ? "text-emerald-500" : "text-rose-500",
+                              )}
+                            >
+                              {formatFinancial(pos.unrealizedPnl, 2, {
+                                showSign: true,
+                              })}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right">
+                              <Link
+                                href={`${Routes.TRADE}?symbol=${encodeURIComponent(pos.symbol)}`}
+                                className="inline-flex items-center gap-0.5 text-[11px] text-primary hover:underline"
+                              >
+                                <span>Chart</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* TAB 3: TRADES & SELF-AUDIT */}
+        {activeTab === "AUDIT" && (
+          <div className="space-y-4">
+            {/* Self-Audit Action Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background p-4">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                  <span>Deterministic Bot Self-Audit (Source of Truth)</span>
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Replay toàn bộ bảng{" "}
+                  <code className="font-mono text-foreground">trade</code> theo{" "}
+                  <code className="font-mono text-foreground">
+                    bot_id = {bot?.id}
+                  </code>{" "}
+                  bằng BigNumber.js để kiểm chứng 100% Realized PnL và vị thế{" "}
+                  <code className="font-mono text-foreground">
+                    bot_position
+                  </code>
+                  .
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                loading={loadingAudit}
+                onClick={() => void runSelfAudit()}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Run Bot Self-Audit</span>
+              </Button>
+            </div>
+
+            {/* Self-Audit Result Panel */}
+            {auditResult && (
+              <div
+                className={cn(
+                  "space-y-3 rounded-xl border p-4",
+                  auditResult.isConsistent
+                    ? "border-emerald-500/40 bg-emerald-500/5"
+                    : "border-rose-500/40 bg-rose-500/5",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold">
+                    {auditResult.isConsistent ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                        <span className="text-sm text-emerald-500">
+                          CONSISTENT — Profit & vị thế khớp 100% với bảng trade
+                          gốc
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-4 w-4 text-rose-500" />
+                        <span className="text-sm text-rose-500">
+                          DRIFT DETECTED — Phát hiện sai lệch giữa trade gốc và
+                          trạng thái bot
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {auditResult.totalTradesAudited} trades replayed
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      Stored Realized PnL
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-foreground">
+                      {formatFinancial(auditResult.storedRealizedPnl, 4, {
+                        showSign: true,
+                      })}{" "}
+                      USDT
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      Replayed Realized PnL
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-foreground">
+                      {formatFinancial(auditResult.replayedRealizedPnl, 4, {
+                        showSign: true,
+                      })}{" "}
+                      USDT
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      PnL Diff
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-0.5 font-mono text-xs font-semibold",
+                        toBigNumber(auditResult.diffRealizedPnl).isZero()
+                          ? "text-emerald-500"
+                          : "text-rose-500",
+                      )}
+                    >
+                      {formatFinancial(auditResult.diffRealizedPnl, 4, {
+                        showSign: true,
+                      })}{" "}
+                      USDT
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      Total Fees Paid
+                    </div>
+                    <div className="mt-0.5 font-mono text-xs font-semibold text-amber-500">
+                      {formatFinancial(auditResult.totalFeesPaid, 4)} USDT
+                    </div>
+                  </div>
+                </div>
+
+                {auditResult.positionsAudit.length > 0 && (
+                  <div className="overflow-x-auto rounded-lg border border-border bg-background">
+                    <table className="w-full text-left font-mono text-[11px]">
+                      <thead className="border-b border-border bg-muted/40 uppercase text-muted-foreground">
+                        <tr>
+                          <th className="px-3 py-2">Symbol</th>
+                          <th className="px-3 py-2 text-right">Replayed Qty</th>
+                          <th className="px-3 py-2 text-right">Stored Qty</th>
+                          <th className="px-3 py-2 text-right">Diff</th>
+                          <th className="px-3 py-2 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {auditResult.positionsAudit.map((row) => (
+                          <tr key={row.symbol}>
+                            <td className="px-3 py-2 font-semibold text-foreground">
+                              {row.symbol}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              {formatFinancial(row.replayedQuantity, 6, {
+                                trimTrailingZeros: true,
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              {formatFinancial(row.storedQuantity, 6, {
+                                trimTrailingZeros: true,
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              {formatFinancial(row.diffQuantity, 6, {
+                                showSign: true,
+                                trimTrailingZeros: true,
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <span
+                                className={cn(
+                                  "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                                  row.isConsistent
+                                    ? "bg-emerald-500/15 text-emerald-500"
+                                    : "bg-rose-500/15 text-rose-500",
+                                )}
+                              >
+                                {row.isConsistent ? "OK" : "DRIFT"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Attributed Trades Table */}
+            <div className="overflow-hidden rounded-xl border border-border bg-background">
+              <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+                <span className="text-xs font-semibold text-foreground">
+                  Lịch sử Trade gắn bot_id ({trades.length})
+                </span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  Immutable Audit Trail
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="border-b border-border bg-muted/40 text-[11px] uppercase text-muted-foreground">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Time</th>
+                      <th className="px-3.5 py-2.5">Symbol</th>
+                      <th className="px-3.5 py-2.5">Side</th>
+                      <th className="px-3.5 py-2.5 text-right">Price</th>
+                      <th className="px-3.5 py-2.5 text-right">Qty</th>
+                      <th className="px-3.5 py-2.5 text-right">Quote (USDT)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {trades.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-8 text-center font-sans text-xs text-muted-foreground"
+                        >
+                          {loadingTrades
+                            ? "Đang tải lịch sử khớp lệnh của bot..."
+                            : "Chưa có lệnh khớp nào được ghi nhận cho bot này."}
+                        </td>
+                      </tr>
+                    ) : (
+                      trades.map((tr) => (
+                        <tr
+                          key={tr.id}
+                          className="transition-colors hover:bg-accent/40"
+                        >
+                          <td className="px-3.5 py-2 text-[11px] text-muted-foreground">
+                            {formatDisplayDateTime(
+                              tr.createdAt,
+                              displayTimezone,
+                            )}
+                          </td>
+                          <td className="px-3.5 py-2 font-semibold text-foreground">
+                            {tr.symbol}
+                          </td>
+                          <td className="px-3.5 py-2">
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                                tr.takerSide === "BUY"
+                                  ? "bg-emerald-500/15 text-emerald-500"
+                                  : "bg-rose-500/15 text-rose-500",
+                              )}
+                            >
+                              {tr.takerSide}
+                            </span>
+                          </td>
+                          <td className="px-3.5 py-2 text-right text-foreground">
+                            {formatFinancial(tr.price, 4, {
+                              trimTrailingZeros: true,
+                            })}
+                          </td>
+                          <td className="px-3.5 py-2 text-right text-foreground">
+                            {formatFinancial(tr.quantity, 6, {
+                              trimTrailingZeros: true,
+                            })}
+                          </td>
+                          <td className="px-3.5 py-2 text-right font-medium text-foreground">
+                            ${formatFinancial(tr.quoteAmount, 2)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
