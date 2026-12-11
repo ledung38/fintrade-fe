@@ -1,88 +1,97 @@
-# Base FE — Next.js SEO / SSR / Marketing Starter
+# FinTrade Terminal Frontend (`fintrade-fe`)
 
-Production-ready Next.js 15 App Router starter built for **SEO, SSR, and Marketing** web applications.
+Giao diện giao dịch thuật toán & quản trị danh mục theo phong cách **Institutional Trading Terminal** (Obsidian Slate Dark `#0B0E14` / Light theme, OKLCH palette, số liệu tài chính `BigNumber.js` + `tabular-nums`), kết nối thời gian thực với [`fintrade-be`](../fintrade-be) và Centrifugo v5.
 
-## Tech Stack
+---
 
-- **Framework:** Next.js 15 (App Router + Turbopack, `output: "standalone"`)
-- **UI & Styling:** React 19, Tailwind CSS v4 (OKLCH theme variables), Radix UI + shadcn/ui + CVA, `next-themes`, Lucide React, Motion
-- **Forms & Validation:** React Hook Form + Zod v4
-- **State:** Zustand v5
-- **Data Fetching:**
-  - **Server Components / ISR:** `serverFetch` & `createServerClient` (`src/services/http/server-fetch.ts`) on native Next.js `fetch` (`revalidate`, `tags`, timeout) + on-demand ISR webhook (`/api/revalidate`)
-  - **Client Mutations:** `apiClient` (`src/services/http/api-client.ts`) with in-memory access token (`tokenStore`), HttpOnly cookie refresh (`/api/auth/refresh`), and single-flight 401 retry queue
-- **SEO:** `buildMetadata()` (`src/lib/seo/metadata.ts`), JSON-LD builders (`src/lib/seo/json-ld.ts`), `<JsonLd />`, dynamic `robots.ts` & `sitemap.ts`
-- **Quality & DevOps:** TypeScript strict mode, ESLint 9, Prettier, Husky + lint-staged, Jest + Testing Library, GitHub Actions CI, multi-stage Dockerfile + `/api/health`
+## 1. Tính năng chính theo màn hình
 
-## Quick Start
+- **`/trade` — Spot Trading Terminal**:
+  - Biểu đồ nến TradingView **Lightweight Charts v5** (`1s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d`) hỗ trợ **Hybrid Optimistic Tick + Authoritative Kline Sync**, tải nến On-Demand cho ~400 altcoin, và **Infinite Historical Scroll** (kéo trái tải thêm lịch sử không nhảy khung nhìn).
+  - **Dual-Mode OrderBook**: chuyển đổi `Binance + Int` (hợp nhất thanh khoản Binance L2 và lệnh nội bộ) và `Internal` (chỉ sổ lệnh hệ thống).
+  - **Timezone Sync**: chuyển đổi mượt `UTC+7 (Asia/Ho_Chi_Minh)` $\leftrightarrow$ `UTC` đồng bộ cả trục thời gian Chart, Crosshair và mọi bảng lệnh/khớp lệnh (backend luôn chuẩn hóa UTC).
+  - Đặt lệnh `LIMIT` / `MARKET` với `Idempotency-Key` tự sinh, hỗ trợ chọn chế độ `PAPER`, `BINANCE_TESTNET` hoặc `BINANCE_LIVE`.
+- **`/markets` — Dynamic Market Screener & Universe Explorer**:
+  - Theo dõi ~400 cặp Spot USDT theo các rổ thanh khoản `TOP10`, `TOP20`, `TOP30`, `TOP50`, `TOP100`, `ALL` đồng bộ từ `UniverseService`.
+- **`/bots` — Algorithmic & Multi-Alpha Portfolio Bots**:
+  - Tạo, khởi chạy, tạm dừng và xóa 3 loại Bot (`PORTFOLIO_REBALANCE`, `GRID_TRADING`, `ALPHA_SIGNAL`) cho cả chế độ `PAPER` và `BINANCE_TESTNET` / `BINANCE_LIVE`.
+  - **Bot Detail Drawer (3 Tabs)**:
+    1. **Profit Chart & Metrics**: Biểu đồ `BaselineSeries` (xanh/đỏ quanh mốc `0`) cho `PnL (USDT)` / `ROI (%)`, overlay đường **BTCUSDT Benchmark**, 4 chỉ số Quant (`Net PnL`, `ROI %`, `Max Drawdown`, `Peak Equity`) và **Client-Side 1s Mark-to-Market Streaming** (cập nhật $O(1)$ không re-mount chart).
+    2. **Positions (`bot_position`)**: Sổ vị thế cô lập từng Bot kèm Mark Price & Unrealized PnL realtime.
+    3. **Trades & Self-Audit**: Lịch sử khớp lệnh truy vết theo `bot_id` + nút 1-click **Run Bot Self-Audit** đối soát với bảng `trade` gốc.
+  - **Performance Compare**: So sánh đường cong ROI% tối đa 6 Bot cùng lúc.
+  - **Live Bot Execution Feed**: Lắng nghe Centrifugo `personal:<userId>` (`BOT_STATUS`, `BOT_POSITION_UPDATE`, `BOT_EQUITY_POINT`, `BOT_EXECUTION`) cập nhật trạng thái & log thực thi tức thì không cần reload.
+  - **Pipeline Health**: Giám sát độ trễ Binance Ingestion, Kafka, RabbitMQ (`orders.queue`, `trading.signals`, `trading.rebalance`) và Centrifugo.
+- **`/wallet` — Multi-Asset Wallet, Double-Entry Audit & Real Binance Wallet**:
+  - Tách biệt 2 tab: **Paper Wallet (Sandbox)** (kèm **Personal Equity Curve**, Sandbox Faucet đa tài sản, Ledger History phân trang, 1-click Account Self-Audit) và **Binance Wallet (Testnet / Live)** (quản lý API Key mã hóa AES-256-GCM, Kill Switch, giới hạn Max Order Notional, xem số dư thật & Allocation % tính bằng `BigNumber.js`).
 
-> Package manager: **Yarn** (do not mix `npm install`).
+---
+
+## 2. Tech Stack
+
+- **Framework**: Next.js 15 (App Router + Turbopack), React 19, TypeScript Strict.
+- **Styling & UI**: Tailwind CSS v4 (OKLCH theme variables), Radix UI, Lucide React, `next-themes`, `sonner`.
+- **Financial & Realtime**: `bignumber.js`, `lightweight-charts` v5, `centrifuge` v5 (singleton reference-counted client), Zustand v5, Axios, Zod v4.
+- **Testing**: Jest + React Testing Library (`11` suites, `47` tests).
+
+---
+
+## 3. Khởi chạy nhanh (Quick Start)
+
+> Package manager: **Yarn** (trên Windows PowerShell dùng `yarn.cmd`, không trộn `npm install`).
 
 ```bash
-cp .env.example .env.local
-yarn install
-yarn dev
+# 1. Cấu hình biến môi trường
+copy .env.example .env.local
+
+# 2. Cài đặt dependencies & chạy Dev Server (port 3038)
+yarn.cmd install
+yarn.cmd dev
 ```
 
-App runs at `http://localhost:3038`.
+Mở trình duyệt tại `http://localhost:3038` (yêu cầu `fintrade-be` đang chạy ở `http://localhost:8000/api` và Centrifugo ở `ws://localhost:8001/connection/websocket`).
 
-## Scripts
+---
+
+## 4. Biến môi trường (`.env.example`)
+
+| Biến                            | Mặc định                                   | Mô tả                                |
+| :------------------------------ | :----------------------------------------- | :----------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`          | `http://localhost:3038`                    | Origin của Frontend (SEO / Sitemap)  |
+| `NEXT_PUBLIC_BASE_URL`          | `http://localhost:8000/api`                | REST API Base URL của `fintrade-be`  |
+| `NEXT_PUBLIC_CENTRIFUGO_WS_URL` | `ws://localhost:8001/connection/websocket` | WebSocket URL của Centrifugo v5      |
+| `REVALIDATION_SECRET`           | _(tùy chọn)_                               | Secret cho webhook `/api/revalidate` |
+
+---
+
+## 5. Lệnh kiểm thử & Build
 
 ```bash
-yarn dev          # Start dev server (Turbopack, port 3038)
-yarn build        # Production build (Turbopack)
-yarn start        # Start production server
-yarn typecheck    # TypeScript check (tsc --noEmit)
-yarn lint         # ESLint check
-yarn test         # Run Jest test suite
-yarn prettier:fix # Format codebase with Prettier
+yarn.cmd typecheck   # Kiểm tra TypeScript (tsc --noEmit)
+yarn.cmd test        # Chạy toàn bộ 11 Jest suites (47 tests)
+yarn.cmd build       # Production build (Next.js 15 + Turbopack)
+yarn.cmd lint        # ESLint check
 ```
 
-## Checklist When Starting a New Project from This Base
+---
 
-1. **Environment:** Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_BASE_URL`, and `REVALIDATION_SECRET`.
-2. **Site & Branding:** Update `src/config/site.ts` (brand name, description, OG image, contact info, social links, navigation items).
-3. **Theme & Colors:** Customize OKLCH CSS variables in `src/app/globals.css`.
-4. **Images:** Add trusted CMS/CDN domains to `images.remotePatterns` in `next.config.ts`.
-5. **Auth (if needed):** Adapt upstream refresh URL and response mapping in `src/app/api/auth/refresh/route.ts`.
-6. **i18n (optional):** Add `next-intl` if the project requires multiple locales.
-7. **Extra UI components:** Install only what you need via shadcn CLI (do not add barrel `src/components/ui/index.ts`).
-
-## Key Structure
+## 6. Cấu trúc thư mục chính
 
 ```text
 src/
-├── config/
-│   ├── env.ts                     # Zod-validated environment variables
-│   └── site.ts                    # Centralized brand, SEO, contact & nav config
-├── app/
-│   ├── layout.tsx                 # Fonts, ThemeProvider, NextTopLoader, Toaster, JsonLd
-│   ├── page.tsx                   # Home page with buildMetadata()
-│   ├── robots.ts / sitemap.ts     # Dynamic SEO routes
-│   └── api/
-│       ├── health/route.ts        # Container healthcheck
-│       ├── revalidate/route.ts    # On-demand ISR webhook (revalidateTag/revalidatePath)
-│       └── auth/refresh/route.ts  # BFF HttpOnly refresh token handler
+├── app/                   # App Router pages (/, /trade, /markets, /bots, /wallet, /login)
+├── config/                # env.ts (Zod-validated), site.ts
+├── lib/utils/             # financial.ts (BigNumber.js), datetime.ts (UTC/UTC+7)
+├── modules/
+│   ├── trade/             # TradeTerminal, CandlestickChart, OrderBookPanel, OrderFormPanel, candle-sync.ts
+│   ├── markets/           # MarketsDashboard (Universe tiers & screener)
+│   ├── bots/              # BotsDashboard, BotProfitChart, MultiBotComparePanel, BotPositionsDrawer, LiveExecutionFeed, bot-live-mtm.ts
+│   ├── wallet/            # WalletDashboard, PersonalEquityPanel, BinanceLiveWalletView, ExchangeCredentialsPanel, AuditResultDialog
+│   └── auth/              # LoginForm
 ├── services/
-│   ├── http/
-│   │   ├── server-fetch.ts        # Backend-agnostic native fetch for RSC/ISR
-│   │   ├── client-api.ts          # Axios wrapper with single-flight refresh queue
-│   │   └── api-client.ts          # Shared client instance wired to tokenStore
-│   ├── auth/token-store.ts        # In-memory access token store
-│   └── example.service.ts         # Reference React.cache() + serverFetch pattern
-├── lib/
-│   ├── seo/                       # buildMetadata() & Schema.org JSON-LD builders
-│   ├── constants/
-│   ├── enum/
-│   ├── helpers/
-│   └── utils/                     # cn() & shared utilities
-├── components/
-│   ├── ui/                        # Direct-import shadcn/Radix components
-│   ├── common/                    # Animate, JsonLd, ModeToggle
-│   ├── icons/                     # Modular SVG icons
-│   └── layouts/                   # Header, Footer, LayoutComponents
-├── modules/                       # Screen-level feature modules
-├── stores/                        # Zustand stores
-├── hooks/                         # Custom React hooks
-└── test/                          # Jest unit/component/a11y tests
+│   ├── fintrade/          # Typed API clients (account, market, order, matching, bot, exchange, realtime)
+│   └── realtime/          # centrifugo-client.ts (reference-counted WS singleton)
+├── stores/                # Zustand slices (user, market, trading)
+├── types/                 # trading.ts (1:1 contract với fintrade-be)
+└── test/                  # Jest unit & component test suites
 ```
