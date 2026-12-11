@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,13 +12,20 @@ import { normalizeLineData } from "@/modules/bots/components/BotProfitChart";
 import { CreateBotDialog } from "@/modules/bots/components/CreateBotDialog";
 import { MultiBotComparePanel } from "@/modules/bots/components/MultiBotComparePanel";
 import {
+  appendLiveEquityPoint,
+  applyBotStatusWsEvent,
+  computeLiveBotMtmPoint,
+} from "@/modules/bots/utils/bot-live-mtm";
+import {
   botApi,
   exchangeApi,
   marketApi,
   orderApi,
   realtimeApi,
 } from "@/services/fintrade";
-import type { BotConfig } from "@/types/trading";
+import { centrifugoClient } from "@/services/realtime/centrifugo-client";
+import useBoundStore from "@/stores";
+import type { BotConfig, PersonalChannelEvent } from "@/types/trading";
 
 jest.mock("sonner", () => ({
   toast: {
@@ -77,6 +85,8 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
   afterEach(() => {
     cleanup();
     jest.restoreAllMocks();
+    useBoundStore.getState().resetUserSlice();
+    useBoundStore.setState({ tickers: {} });
   });
 
   describe("BotsDashboard", () => {
@@ -374,6 +384,172 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
         { time: 10, value: 2.5 },
         { time: 20, value: 5.5 },
       ]);
+    });
+  });
+
+  describe("Step 3: Bot Realtime WebSocket & Client-Side Mark-to-Market", () => {
+    it("computes exact BigNumber client-side Mark-to-Market Equity & ROI% from live ticks", () => {
+      const res = computeLiveBotMtmPoint(
+        [
+          {
+            id: 1,
+            botId: 10,
+            symbol: "BTCUSDT",
+            marketMode: "SPOT",
+            positionSide: "LONG",
+            quantity: "0.10000000",
+            avgEntryPrice: "90000.00000000",
+            markPrice: "90000.00000000",
+            marketValueUsdt: "9000.00000000",
+            unrealizedPnl: "0.00000000",
+            leverage: 1,
+            marginMode: "ISOLATED",
+            isolatedMargin: "0.00000000",
+            liquidationPrice: null,
+            updatedAt: "2026-12-10T03:00:00.000Z",
+          },
+        ],
+        {
+          BTCUSDT: {
+            symbol: "BTCUSDT",
+            price: "95000.00",
+            quantity: "1",
+            timestamp: 1_700_000_010_000,
+            tradeId: "99",
+            isBuyerMaker: false,
+          },
+        },
+        "200.00000000",
+        "10000.00000000",
+        1_700_000_010_000,
+      );
+
+      // Unrealized = (95000 - 90000) * 0.1 = +500; Realized = +200 -> Total PnL = +700 (+7.00%)
+      expect(res.point.unrealizedPnl).toBe("500.00000000");
+      expect(res.point.totalPnl).toBe("700.00000000");
+      expect(res.point.equityUsdt).toBe("10700.00000000");
+      expect(res.point.roiPct).toBe("7.000000");
+      expect(res.totalMarketValueUsdt).toBe("9500.00000000");
+    });
+
+    it("merges BOT_STATUS and appends ascending BOT_EQUITY_POINT cleanly", () => {
+      const updated = applyBotStatusWsEvent([MOCK_PORTFOLIO_BOT], {
+        event: "bot.status",
+        botId: 10,
+        userId: 1,
+        isActive: false,
+        lastSignal: "REB:1S/1B",
+        realizedPnl: "300.00000000",
+        totalTradesCount: 20,
+        timestamp: 1_700_000_000_000,
+      });
+      expect(updated[0].isActive).toBe(false);
+      expect(updated[0].lastSignal).toBe("REB:1S/1B");
+      expect(updated[0].realizedPnl).toBe("300.00000000");
+      expect(updated[0].totalTradesCount).toBe(20);
+
+      const base = [
+        {
+          timestamp: 10_000,
+          equityUsdt: "10000",
+          realizedPnl: "0",
+          unrealizedPnl: "0",
+          totalPnl: "0",
+          roiPct: "0",
+        },
+      ];
+      const replacedSameSec = appendLiveEquityPoint(base, {
+        ...base[0],
+        timestamp: 10_500,
+        totalPnl: "50",
+      });
+      expect(replacedSameSec).toHaveLength(1);
+      expect(replacedSameSec[0].totalPnl).toBe("50");
+
+      const appended = appendLiveEquityPoint(replacedSameSec, {
+        ...base[0],
+        timestamp: 15_000,
+        totalPnl: "120",
+      });
+      expect(appended).toHaveLength(2);
+      expect(appended[1].totalPnl).toBe("120");
+    });
+
+    it("streams BOT_STATUS and BOT_EXECUTION live via Centrifugo personal channel on BotsDashboard", async () => {
+      useBoundStore.getState().setSession("jwt-live", {
+        id: 1,
+        username: "admin",
+      });
+
+      jest
+        .spyOn(botApi, "getUserBots")
+        .mockResolvedValue([MOCK_PORTFOLIO_BOT]);
+      jest.spyOn(botApi, "getSignalPipelineStatus").mockRejectedValue(new Error("offline"));
+      jest.spyOn(marketApi, "getPipelineStatus").mockRejectedValue(new Error("offline"));
+      jest.spyOn(realtimeApi, "getStatus").mockRejectedValue(new Error("offline"));
+      jest.spyOn(orderApi, "getQueueStatus").mockRejectedValue(new Error("offline"));
+
+      let capturedHandler: ((msg: PersonalChannelEvent) => void) | null = null;
+      jest
+        .spyOn(centrifugoClient, "onStateChange")
+        .mockImplementation((cb) => {
+          cb("connected");
+          return jest.fn();
+        });
+      jest
+        .spyOn(centrifugoClient, "subscribe")
+        .mockImplementation((_channel, handler) => {
+          capturedHandler = handler as (msg: PersonalChannelEvent) => void;
+          return jest.fn();
+        });
+
+      render(<BotsDashboard />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Combo Spot TOP30 1h")).toBeInTheDocument();
+      });
+
+      expect(capturedHandler).not.toBeNull();
+      act(() => {
+        capturedHandler!({
+          type: "BOT_STATUS",
+          event: "bot.status",
+          data: {
+            event: "bot.status",
+            botId: 10,
+            userId: 1,
+            isActive: true,
+            lastSignal: "REB:2S/3B",
+            realizedPnl: "450.00000000",
+            totalTradesCount: 25,
+            timestamp: Date.now(),
+          },
+        });
+        capturedHandler!({
+          type: "BOT_EXECUTION",
+          event: "bot.execution",
+          data: {
+            event: "bot.execution",
+            botId: 10,
+            userId: 1,
+            action: "REBALANCE",
+            symbol: "TOP30",
+            executionMode: "PAPER",
+            summary: "Rebalance combo_spot_v1 (1h): 2 SELL -> 3 BUY",
+            timestamp: Date.now(),
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText("Rebalance combo_spot_v1 (1h): 2 SELL -> 3 BUY"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByText("Last: REB:2S/3B")).toBeInTheDocument();
+      expect(screen.getAllByText("+450.00 USDT").length).toBeGreaterThanOrEqual(
+        1,
+      );
     });
   });
 

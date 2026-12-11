@@ -437,10 +437,17 @@ export function TradeTerminal() {
   useEffect(() => {
     if (!isAuthenticated || !userDetail?.id) return;
 
-    const unsubPersonal = centrifugoClient.subscribe(
+    const unsubPersonal = centrifugoClient.subscribe<{ type?: string }>(
       CENTRIFUGO_CHANNELS.personal(userDetail.id),
-      () => {
-        void refreshUserTradingState();
+      (msg) => {
+        if (
+          !msg?.type ||
+          msg.type === "ORDER_UPDATE" ||
+          msg.type === "TRADE_EXECUTED" ||
+          msg.type === "BALANCE_UPDATE"
+        ) {
+          void refreshUserTradingState();
+        }
       },
       { isPrivate: true, userId: userDetail.id },
     );

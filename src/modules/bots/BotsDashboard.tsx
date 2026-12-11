@@ -10,6 +10,7 @@ import {
   LineChart,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Square,
   Trash2,
@@ -24,10 +25,19 @@ import {
   orderApi,
   realtimeApi,
 } from "@/services/fintrade";
+import {
+  CENTRIFUGO_CHANNELS,
+  centrifugoClient,
+} from "@/services/realtime/centrifugo-client";
+import useBoundStore from "@/stores";
 import type {
   BotConfig,
+  BotEquityPointWsPayload,
+  BotExecutionWsPayload,
   BotType,
+  PersonalChannelEvent,
   PipelineStatusResponse,
+  RealtimeConnectionState,
   RealtimeGatewayStatus,
   SignalPipelineStatus,
 } from "@/types/trading";
@@ -36,8 +46,10 @@ import {
   type BotDrawerTab,
 } from "./components/BotPositionsDrawer";
 import { CreateBotDialog } from "./components/CreateBotDialog";
+import { LiveExecutionFeed } from "./components/LiveExecutionFeed";
 import { MultiBotComparePanel } from "./components/MultiBotComparePanel";
 import { PipelineHealthPanel } from "./components/PipelineHealthPanel";
+import { applyBotStatusWsEvent } from "./utils/bot-live-mtm";
 
 type ActiveTab = "BOTS" | "COMPARE" | "HEALTH";
 type TypeFilter = "ALL" | BotType;
@@ -69,6 +81,9 @@ function summarizeParameters(bot: BotConfig): string {
 }
 
 export function BotsDashboard() {
+  const isAuthenticated = useBoundStore((s) => s.isAuthenticated);
+  const userDetail = useBoundStore((s) => s.userDetail);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>("BOTS");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
   const [bots, setBots] = useState<BotConfig[]>([]);
@@ -90,6 +105,17 @@ export function BotsDashboard() {
   const [positionsBot, setPositionsBot] = useState<BotConfig | null>(null);
   const [drawerInitialTab, setDrawerInitialTab] =
     useState<BotDrawerTab>("POSITIONS");
+
+  // Realtime Centrifugo Bot Stream state
+  const [wsState, setWsState] = useState<RealtimeConnectionState>(
+    centrifugoClient.getState(),
+  );
+  const [executionFeed, setExecutionFeed] = useState<BotExecutionWsPayload[]>(
+    [],
+  );
+  const [livePositionVersion, setLivePositionVersion] = useState(0);
+  const [liveEquityEvent, setLiveEquityEvent] =
+    useState<BotEquityPointWsPayload | null>(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -121,6 +147,60 @@ export function BotsDashboard() {
     }, 5000);
     return () => clearInterval(timer);
   }, [activeTab, fetchAll]);
+
+  // Subscribe to Centrifugo personal:<userId> for real-time Bot Status, Position, Equity & Execution Feed
+  useEffect(() => {
+    const unsubState = centrifugoClient.onStateChange(setWsState);
+    if (!isAuthenticated || !userDetail?.id) {
+      return () => {
+        unsubState();
+      };
+    }
+
+    const unsubPersonal = centrifugoClient.subscribe<PersonalChannelEvent>(
+      CENTRIFUGO_CHANNELS.personal(userDetail.id),
+      (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "BOT_STATUS") {
+          setBots((prev) => applyBotStatusWsEvent(prev, msg.data));
+          setPositionsBot((prev) => {
+            if (!prev || prev.id !== msg.data.botId) return prev;
+            return {
+              ...prev,
+              isActive: msg.data.isActive,
+              lastSignal:
+                msg.data.lastSignal !== undefined
+                  ? msg.data.lastSignal
+                  : prev.lastSignal,
+              realizedPnl:
+                msg.data.realizedPnl !== undefined
+                  ? msg.data.realizedPnl
+                  : prev.realizedPnl,
+              totalTradesCount:
+                msg.data.totalTradesCount !== undefined
+                  ? msg.data.totalTradesCount
+                  : prev.totalTradesCount,
+            };
+          });
+        } else if (msg.type === "BOT_EXECUTION") {
+          setExecutionFeed((prev) => [msg.data, ...prev].slice(0, 50));
+          if (msg.data.action === "ERROR") {
+            toast.error(`Bot #${msg.data.botId}: ${msg.data.summary}`);
+          }
+        } else if (msg.type === "BOT_POSITION_UPDATE") {
+          setLivePositionVersion((v) => v + 1);
+        } else if (msg.type === "BOT_EQUITY_POINT") {
+          setLiveEquityEvent(msg.data);
+        }
+      },
+      { isPrivate: true, userId: userDetail.id },
+    );
+
+    return () => {
+      unsubState();
+      unsubPersonal();
+    };
+  }, [isAuthenticated, userDetail?.id]);
 
   const handleToggleBot = async (bot: BotConfig) => {
     setBusyBotId(bot.id);
@@ -210,6 +290,30 @@ export function BotsDashboard() {
         </div>
 
         <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold",
+              wsState === "connected"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+                : wsState === "connecting"
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-500"
+                  : "border-border bg-card text-muted-foreground",
+            )}
+          >
+            <Radio
+              className={cn(
+                "h-3 w-3",
+                wsState === "connected" && "animate-pulse",
+              )}
+            />
+            <span>
+              {wsState === "connected"
+                ? "WS LIVE"
+                : wsState === "connecting"
+                  ? "CONNECTING"
+                  : "WS IDLE"}
+            </span>
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -336,6 +440,7 @@ export function BotsDashboard() {
 
       {/* Tab Content */}
       {activeTab === "BOTS" ? (
+        <div className="space-y-4">
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -529,6 +634,13 @@ export function BotsDashboard() {
             </table>
           </div>
         </div>
+
+        <LiveExecutionFeed
+          events={executionFeed}
+          connectionState={wsState}
+          onClear={() => setExecutionFeed([])}
+        />
+        </div>
       ) : activeTab === "COMPARE" ? (
         <MultiBotComparePanel bots={bots} />
       ) : (
@@ -556,6 +668,8 @@ export function BotsDashboard() {
       <BotPositionsDrawer
         bot={positionsBot}
         initialTab={drawerInitialTab}
+        livePositionVersion={livePositionVersion}
+        liveEquityEvent={liveEquityEvent}
         onClose={() => setPositionsBot(null)}
       />
     </div>

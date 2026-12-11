@@ -554,3 +554,83 @@ export interface PersonalEquityHistoryResponse {
   benchmark: BenchmarkPoint[];
   metrics: EquityMetrics;
 }
+
+// ---- Bot Realtime WebSocket Payloads (Centrifugo personal:<userId>) ----
+export interface BotStatusWsPayload {
+  event: "bot.status";
+  botId: number;
+  userId: number;
+  name?: string;
+  botType?: BotType;
+  executionMode?: ExecutionMode;
+  isActive: boolean;
+  lastSignal?: string | null;
+  lastRunAt?: string | null;
+  totalTradesCount?: number;
+  realizedPnl?: string;
+  timestamp: number;
+}
+
+export interface BotPositionUpdateWsPayload {
+  event: "bot.position.updated";
+  botId: number;
+  userId: number;
+  symbol: string;
+  marketMode: MarketMode;
+  positionSide: PositionSide;
+  quantity: string;
+  avgEntryPrice: string;
+  executionMode: ExecutionMode;
+  timestamp: number;
+}
+
+export interface BotEquityPointWsPayload {
+  event: "bot.equity.snapshot";
+  botId: number;
+  userId: number;
+  executionMode: ExecutionMode;
+  initialCapitalUsdt: string;
+  equityUsdt: string;
+  realizedPnl: string;
+  unrealizedPnl: string;
+  totalPnl: string;
+  roiPct: string;
+  triggerSource: "START" | "TRADE" | "REBALANCE" | "CRON" | "STOP";
+  timestamp: number;
+}
+
+export type BotExecutionAction =
+  | "START"
+  | "STOP"
+  | "REBALANCE"
+  | "SIGNAL"
+  | "ORDER"
+  | "ERROR";
+
+export interface BotExecutionWsPayload {
+  event: "bot.execution";
+  botId: number;
+  userId: number;
+  botName?: string;
+  action: BotExecutionAction;
+  symbol?: string;
+  side?: OrderSide;
+  quantity?: string;
+  price?: string;
+  executionMode?: ExecutionMode;
+  summary: string;
+  timestamp: number;
+}
+
+export type PersonalChannelEvent =
+  | { type: "ORDER_UPDATE"; event: string; data: unknown }
+  | { type: "TRADE_EXECUTED"; role?: string; data: unknown }
+  | { type: "BALANCE_UPDATE"; data: unknown }
+  | { type: "BOT_STATUS"; event: string; data: BotStatusWsPayload }
+  | {
+      type: "BOT_POSITION_UPDATE";
+      event: string;
+      data: BotPositionUpdateWsPayload;
+    }
+  | { type: "BOT_EQUITY_POINT"; event: string; data: BotEquityPointWsPayload }
+  | { type: "BOT_EXECUTION"; event: string; data: BotExecutionWsPayload };

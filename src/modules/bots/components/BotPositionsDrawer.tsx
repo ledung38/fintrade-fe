@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Layers,
   LineChart,
+  Radio,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -25,16 +26,27 @@ import { Routes } from "@/lib/enum/routes";
 import { cn } from "@/lib/utils";
 import { formatDisplayDateTime } from "@/lib/utils/datetime";
 import { formatFinancial, toBigNumber } from "@/lib/utils/financial";
-import { botApi } from "@/services/fintrade";
+import { botApi, marketApi } from "@/services/fintrade";
+import {
+  CENTRIFUGO_CHANNELS,
+  centrifugoClient,
+} from "@/services/realtime/centrifugo-client";
 import useBoundStore from "@/stores";
 import type {
   BotAuditResult,
   BotConfig,
   BotEquityHistoryResponse,
+  BotEquityPointWsPayload,
   EnrichedBotPosition,
+  EquityPoint,
   EquityRange,
+  MarketTick,
   Trade,
 } from "@/types/trading";
+import {
+  appendLiveEquityPoint,
+  computeLiveBotMtmPoint,
+} from "../utils/bot-live-mtm";
 import { BotProfitChart } from "./BotProfitChart";
 
 export type BotDrawerTab = "POSITIONS" | "CHART" | "AUDIT";
@@ -42,6 +54,8 @@ export type BotDrawerTab = "POSITIONS" | "CHART" | "AUDIT";
 interface BotPositionsDrawerProps {
   bot: BotConfig | null;
   initialTab?: BotDrawerTab;
+  livePositionVersion?: number;
+  liveEquityEvent?: BotEquityPointWsPayload | null;
   onClose: () => void;
 }
 
@@ -50,13 +64,20 @@ const RANGES: EquityRange[] = ["24h", "7d", "30d", "all"];
 export function BotPositionsDrawer({
   bot,
   initialTab = "POSITIONS",
+  livePositionVersion = 0,
+  liveEquityEvent = null,
   onClose,
 }: BotPositionsDrawerProps) {
   const displayTimezone = useBoundStore((s) => s.displayTimezone);
+  const tickers = useBoundStore((s) => s.tickers);
+  const upsertTick = useBoundStore((s) => s.upsertTick);
+  const setTickers = useBoundStore((s) => s.setTickers);
+  const userDetail = useBoundStore((s) => s.userDetail);
 
   const [activeTab, setActiveTab] = useState<BotDrawerTab>(initialTab);
   const [positions, setPositions] = useState<EnrichedBotPosition[]>([]);
   const [loadingPositions, setLoadingPositions] = useState(false);
+  const [liveTickEpoch, setLiveTickEpoch] = useState<number>(0);
 
   // Profit Chart state
   const [range, setRange] = useState<EquityRange>("7d");
@@ -165,15 +186,129 @@ export function BotPositionsDrawer({
       void loadPositions();
     } else if (activeTab === "CHART") {
       void loadEquityHistory();
+      if (positions.length === 0) {
+        void loadPositions();
+      }
     } else if (activeTab === "AUDIT") {
       void loadTrades();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot, activeTab, loadPositions, loadEquityHistory, loadTrades]);
+
+  // Auto-refresh positions when Centrifugo notifies BOT_POSITION_UPDATE
+  useEffect(() => {
+    if (!bot || livePositionVersion === 0) return;
+    void loadPositions();
+  }, [bot, livePositionVersion, loadPositions]);
+
+  // Append real-time Centrifugo BOT_EQUITY_POINT directly into chart history
+  useEffect(() => {
+    if (!bot || !liveEquityEvent || liveEquityEvent.botId !== bot.id) return;
+    const incoming: EquityPoint = {
+      timestamp: liveEquityEvent.timestamp,
+      equityUsdt: liveEquityEvent.equityUsdt,
+      realizedPnl: liveEquityEvent.realizedPnl,
+      unrealizedPnl: liveEquityEvent.unrealizedPnl,
+      totalPnl: liveEquityEvent.totalPnl,
+      roiPct: liveEquityEvent.roiPct,
+      triggerSource: liveEquityEvent.triggerSource,
+    };
+    setEquityHistory((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        points: appendLiveEquityPoint(prev.points, incoming),
+        metrics: {
+          ...prev.metrics,
+          latestEquityUsdt: incoming.equityUsdt,
+          latestTotalPnl: incoming.totalPnl,
+          latestRoiPct: incoming.roiPct,
+        },
+      };
+    });
+  }, [bot, liveEquityEvent]);
+
+  // Subscribe to public:ticks:<symbol> (up to 6 held symbols) + lightweight ticker sync for 1s Mark-to-Market
+  const watchedSymbolsKey = useMemo(
+    () =>
+      positions
+        .slice(0, 6)
+        .map((p) => p.symbol.toUpperCase())
+        .sort()
+        .join(","),
+    [positions],
+  );
+
+  useEffect(() => {
+    if (
+      !bot ||
+      !watchedSymbolsKey ||
+      (activeTab !== "CHART" && activeTab !== "POSITIONS") ||
+      process.env.NODE_ENV === "test"
+    ) {
+      return;
+    }
+
+    const symbols = watchedSymbolsKey.split(",").filter(Boolean);
+    const unsubs = symbols.map((sym) =>
+      centrifugoClient.subscribe<{ type: string; data: MarketTick }>(
+        CENTRIFUGO_CHANNELS.ticks(sym),
+        (msg) => {
+          if (msg?.type === "TICK" && msg.data?.price) {
+            upsertTick(msg.data);
+            setLiveTickEpoch(Date.now());
+          }
+        },
+        { userId: userDetail?.id },
+      ),
+    );
+
+    // Lightweight 3s fallback for non-featured altcoins served from BE !miniTicker@arr RAM
+    const timer = setInterval(() => {
+      void marketApi
+        .getAllTickers()
+        .then((all) => {
+          setTickers(all);
+          setLiveTickEpoch(Date.now());
+        })
+        .catch(() => {});
+    }, 3000);
+
+    return () => {
+      for (const unsub of unsubs) unsub();
+      clearInterval(timer);
+    };
+  }, [bot, watchedSymbolsKey, activeTab, upsertTick, setTickers, userDetail?.id]);
+
+  // Client-side BigNumber Mark-to-Market calculation (zero extra backend load)
+  const liveMtm = useMemo(() => {
+    if (!bot || positions.length === 0) return null;
+    const hasMatchingTicker = positions.some(
+      (p) => tickers[p.symbol.toUpperCase()]?.price,
+    );
+    if (!hasMatchingTicker) return null;
+    const initialCapital =
+      equityHistory?.metrics.initialCapitalUsdt ||
+      String(bot.parameters?.budgetUsdt ?? "1000");
+    return computeLiveBotMtmPoint(
+      positions,
+      tickers,
+      bot.realizedPnl,
+      initialCapital,
+      liveTickEpoch || Date.now(),
+    );
+  }, [bot, positions, tickers, equityHistory?.metrics.initialCapitalUsdt, liveTickEpoch]);
+
+  const displayedPositions = liveMtm?.positions ?? positions;
+  const displayedNetPnl =
+    liveMtm?.point.totalPnl ?? equityHistory?.metrics.latestTotalPnl ?? "0";
+  const displayedRoiPct =
+    liveMtm?.point.roiPct ?? equityHistory?.metrics.latestRoiPct ?? "0";
 
   const { totalMarketValue, totalUnrealizedPnl, pnlPositive } = useMemo(() => {
     let mv = new BigNumber(0);
     let pnl = new BigNumber(0);
-    for (const p of positions) {
+    for (const p of displayedPositions) {
       if (p.marketValueUsdt) {
         mv = mv.plus(toBigNumber(p.marketValueUsdt));
       }
@@ -184,7 +319,7 @@ export function BotPositionsDrawer({
       totalUnrealizedPnl: pnl.toFixed(8),
       pnlPositive: pnl.isGreaterThanOrEqualTo(0),
     };
-  }, [positions]);
+  }, [displayedPositions]);
 
   const paramEntries = useMemo(() => {
     if (!bot?.parameters) return [];
@@ -366,6 +501,13 @@ export function BotPositionsDrawer({
 
             {/* Quant KPI Cards */}
             {equityHistory && (
+              <div className="space-y-2">
+                {liveMtm && (
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] text-emerald-500">
+                    <Radio className="h-3 w-3 animate-pulse" />
+                    <span>LIVE MARK-TO-MARKET STREAMING (BigNumber.js)</span>
+                  </div>
+                )}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl border border-border bg-background p-3">
                   <div className="text-[11px] uppercase text-muted-foreground">
@@ -374,14 +516,12 @@ export function BotPositionsDrawer({
                   <div
                     className={cn(
                       "mt-1 font-mono text-base font-bold",
-                      toBigNumber(
-                        equityHistory.metrics.latestTotalPnl,
-                      ).isGreaterThanOrEqualTo(0)
+                      toBigNumber(displayedNetPnl).isGreaterThanOrEqualTo(0)
                         ? "text-emerald-500"
                         : "text-rose-500",
                     )}
                   >
-                    {formatFinancial(equityHistory.metrics.latestTotalPnl, 2, {
+                    {formatFinancial(displayedNetPnl, 2, {
                       showSign: true,
                     })}{" "}
                     USDT
@@ -395,14 +535,12 @@ export function BotPositionsDrawer({
                   <div
                     className={cn(
                       "mt-1 font-mono text-base font-bold",
-                      toBigNumber(
-                        equityHistory.metrics.latestRoiPct,
-                      ).isGreaterThanOrEqualTo(0)
+                      toBigNumber(displayedRoiPct).isGreaterThanOrEqualTo(0)
                         ? "text-emerald-500"
                         : "text-rose-500",
                     )}
                   >
-                    {formatFinancial(equityHistory.metrics.latestRoiPct, 2, {
+                    {formatFinancial(displayedRoiPct, 2, {
                       showSign: true,
                     })}
                     %
@@ -427,11 +565,13 @@ export function BotPositionsDrawer({
                   </div>
                 </div>
               </div>
+              </div>
             )}
 
             {/* Profit Curve */}
             <BotProfitChart
               points={equityHistory?.points ?? []}
+              livePoint={liveMtm?.point ?? null}
               benchmark={
                 metricMode === "roi" && showBenchmark
                   ? equityHistory?.benchmark ?? []
@@ -503,7 +643,7 @@ export function BotPositionsDrawer({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
-                    {positions.length === 0 ? (
+                    {displayedPositions.length === 0 ? (
                       <tr>
                         <td
                           colSpan={8}
@@ -515,7 +655,7 @@ export function BotPositionsDrawer({
                         </td>
                       </tr>
                     ) : (
-                      positions.map((pos) => {
+                      displayedPositions.map((pos) => {
                         const isPosPnl = toBigNumber(
                           pos.unrealizedPnl,
                         ).isGreaterThanOrEqualTo(0);

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type {
   IChartApi,
+  ISeriesApi,
   LineData,
   TickMarkType,
   Time,
@@ -26,6 +27,7 @@ export interface MultiSeriesCurve {
 
 interface BotProfitChartProps {
   points?: EquityPoint[];
+  livePoint?: EquityPoint | null;
   benchmark?: BenchmarkPoint[];
   multiSeries?: MultiSeriesCurve[];
   metricMode?: "pnl" | "roi";
@@ -55,6 +57,7 @@ export function normalizeLineData(
 
 export function BotProfitChart({
   points = [],
+  livePoint = null,
   benchmark = [],
   multiSeries,
   metricMode = "pnl",
@@ -65,6 +68,8 @@ export function BotProfitChart({
 }: BotProfitChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const baselineSeriesRef = useRef<ISeriesApi<"Baseline"> | null>(null);
+  const lastPlottedSecRef = useRef<number>(0);
   const timezoneRef = useRef<DisplayTimezone>(timezone);
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme !== "light";
@@ -207,6 +212,11 @@ export function BotProfitChart({
           lineWidth: 2,
         });
         baseline.setData(primaryData);
+        baselineSeriesRef.current = baseline;
+        lastPlottedSecRef.current =
+          primaryData.length > 0
+            ? Number(primaryData[primaryData.length - 1].time)
+            : 0;
 
         if (benchmarkData.length > 0) {
           const benchSeries = chart.addSeries(lwc.LineSeries, {
@@ -238,6 +248,8 @@ export function BotProfitChart({
     return () => {
       cancelled = true;
       resizeObserver?.disconnect();
+      baselineSeriesRef.current = null;
+      lastPlottedSecRef.current = 0;
       if (chartRef.current) {
         chartRef.current.remove();
         chartRef.current = null;
@@ -254,6 +266,27 @@ export function BotProfitChart({
     multiSeries,
     normalizedMulti,
   ]);
+
+  // O(1) incremental chart update for 1s client-side Mark-to-Market & Centrifugo live points
+  useEffect(() => {
+    if (!livePoint || !baselineSeriesRef.current) return;
+    if (multiSeries && multiSeries.length > 0) return;
+    const sec = Math.floor(livePoint.timestamp / 1000);
+    const val = Number(
+      metricMode === "roi" ? livePoint.roiPct : livePoint.totalPnl,
+    );
+    if (!Number.isFinite(sec) || sec <= 0 || !Number.isFinite(val)) return;
+    if (sec < lastPlottedSecRef.current) return;
+    try {
+      baselineSeriesRef.current.update({
+        time: sec as UTCTimestamp,
+        value: val,
+      });
+      lastPlottedSecRef.current = sec;
+    } catch {
+      // Ignore transient chart update errors during unmount
+    }
+  }, [livePoint, metricMode, multiSeries]);
 
   return (
     <div
