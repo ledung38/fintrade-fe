@@ -26,12 +26,14 @@ export const marketApi = {
     symbol: string;
     interval?: CandleInterval;
     limit?: number;
+    endTime?: number;
   }) =>
     apiClient.get<Candlestick[]>("/market/candles", {
       params: {
         symbol: params.symbol.toUpperCase(),
         interval: params.interval ?? "5m",
         limit: params.limit ?? 200,
+        ...(params.endTime !== undefined ? { endTime: params.endTime } : {}),
       },
     }),
 

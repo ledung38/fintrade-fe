@@ -17,8 +17,10 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
+import { formatDisplayTime } from "@/lib/utils/datetime";
 import { formatFinancial, toBigNumber } from "@/lib/utils/financial";
 import { accountApi } from "@/services/fintrade";
+import useBoundStore from "@/stores";
 import type { AuditAccountResponse } from "@/types/trading";
 
 interface AuditResultDialogProps {
@@ -30,6 +32,7 @@ export function AuditResultDialog({
   currency,
   onClose,
 }: AuditResultDialogProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const [result, setResult] = useState<AuditAccountResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -127,9 +130,7 @@ export function AuditResultDialog({
                   Account #{result.accountId} •{" "}
                   {result.totalLedgerEntriesCount.toLocaleString()} bút toán đã
                   đối soát lúc{" "}
-                  {new Date(result.auditedAt).toLocaleTimeString([], {
-                    hour12: false,
-                  })}
+                  {formatDisplayTime(result.auditedAt, displayTimezone)}
                 </div>
               </div>
             </div>

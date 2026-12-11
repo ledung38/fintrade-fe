@@ -1,4 +1,10 @@
 import {
+  formatChartCrosshairTime,
+  formatChartTickMark,
+  formatDisplayDateTime,
+  formatDisplayTime,
+} from "@/lib/utils/datetime";
+import {
   divideFinancial,
   formatFinancial,
   isPositiveFinancial,
@@ -75,5 +81,43 @@ describe("FinTrade FE Core (Financial Math, Idempotency & Store)", () => {
     useBoundStore.getState().logout();
     expect(useBoundStore.getState().isAuthenticated).toBe(false);
     expect(useBoundStore.getState().userDetail).toBeNull();
+  });
+
+  it("formats chart & UI timestamps consistently between Asia/Ho_Chi_Minh (UTC+7) and UTC", () => {
+    const iso = "2026-12-11T07:05:30.000Z";
+    const unixSec = Math.floor(Date.parse(iso) / 1000);
+
+    expect(formatDisplayTime(iso, "Asia/Ho_Chi_Minh")).toBe("14:05:30");
+    expect(formatDisplayTime(iso, "UTC")).toBe("07:05:30");
+    expect(formatDisplayDateTime(iso, "Asia/Ho_Chi_Minh")).toBe(
+      "2026-12-11 14:05:30",
+    );
+    expect(formatDisplayDateTime(iso, "UTC")).toBe("2026-12-11 07:05:30");
+
+    // Chart crosshair time formatting
+    expect(formatChartCrosshairTime(unixSec, "Asia/Ho_Chi_Minh", "5m")).toBe(
+      "2026-12-11 14:05",
+    );
+    expect(formatChartCrosshairTime(unixSec, "UTC", "5m")).toBe(
+      "2026-12-11 07:05",
+    );
+    expect(formatChartCrosshairTime(unixSec, "Asia/Ho_Chi_Minh", "1s")).toBe(
+      "2026-12-11 14:05:30",
+    );
+
+    // Daily candle at 00:00 UTC -> 07:00 VN
+    const dailySec = Math.floor(Date.parse("2026-12-11T00:00:00.000Z") / 1000);
+    expect(formatChartCrosshairTime(dailySec, "UTC", "1d")).toBe("2026-12-11");
+    expect(formatChartCrosshairTime(dailySec, "Asia/Ho_Chi_Minh", "1d")).toBe(
+      "2026-12-11 07:00",
+    );
+
+    // TickMarkType formatting (Year=0, Month=1, Day=2, Time=3, TimeWithSeconds=4)
+    expect(formatChartTickMark(unixSec, 0, "Asia/Ho_Chi_Minh")).toBe("2026");
+    expect(formatChartTickMark(unixSec, 1, "Asia/Ho_Chi_Minh")).toBe("12/2026");
+    expect(formatChartTickMark(unixSec, 2, "Asia/Ho_Chi_Minh")).toBe("11/12");
+    expect(formatChartTickMark(unixSec, 3, "Asia/Ho_Chi_Minh")).toBe("14:05");
+    expect(formatChartTickMark(unixSec, 3, "UTC")).toBe("07:05");
+    expect(formatChartTickMark(unixSec, 4, "Asia/Ho_Chi_Minh")).toBe("14:05:30");
   });
 });

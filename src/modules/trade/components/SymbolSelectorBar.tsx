@@ -1,8 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, Search, TrendingDown, TrendingUp } from "lucide-react";
+import {
+  ChevronDown,
+  Clock,
+  Search,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  TIMEZONE_OPTIONS,
+  formatDisplayTime,
+  type DisplayTimezone,
+} from "@/lib/utils/datetime";
 import { formatFinancial } from "@/lib/utils/financial";
 import {
   CANDLE_INTERVALS,
@@ -17,23 +28,27 @@ import {
 interface SymbolSelectorBarProps {
   selectedSymbol: string;
   selectedInterval: CandleInterval;
+  displayTimezone: DisplayTimezone;
   symbols: MarketSymbolInfo[];
   tickers: Record<string, MarketTick>;
   universes: Record<string, UniverseTierSummary>;
   priceDirection: "up" | "down" | "flat";
   onSelectSymbol: (symbol: string) => void;
   onSelectInterval: (interval: CandleInterval) => void;
+  onSelectTimezone: (tz: DisplayTimezone) => void;
 }
 
 export function SymbolSelectorBar({
   selectedSymbol,
   selectedInterval,
+  displayTimezone,
   symbols,
   tickers,
   universes,
   priceDirection,
   onSelectSymbol,
   onSelectInterval,
+  onSelectTimezone,
 }: SymbolSelectorBarProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -216,30 +231,54 @@ export function SymbolSelectorBar({
             <TrendingDown className="h-4 w-4 text-rose-500" />
           )}
           {currentTick && (
-            <span className="hidden text-[11px] text-muted-foreground sm:inline">
-              {new Date(currentTick.timestamp).toLocaleTimeString()}
+            <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
+              {formatDisplayTime(currentTick.timestamp, displayTimezone)}
             </span>
           )}
         </div>
       </div>
 
-      {/* Candle Interval Switcher */}
-      <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-        {CANDLE_INTERVALS.map((iv) => (
-          <button
-            key={iv}
-            type="button"
-            onClick={() => onSelectInterval(iv)}
-            className={cn(
-              "rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors",
-              selectedInterval === iv
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-          >
-            {iv}
-          </button>
-        ))}
+      {/* Candle Interval & Display Timezone Switchers */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
+          {CANDLE_INTERVALS.map((iv) => (
+            <button
+              key={iv}
+              type="button"
+              onClick={() => onSelectInterval(iv)}
+              className={cn(
+                "rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors",
+                selectedInterval === iv
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {iv}
+            </button>
+          ))}
+        </div>
+
+        <div
+          className="flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+          title="Chuyển múi giờ hiển thị (Chart, Trades, Orders, Ledger)"
+        >
+          <Clock className="ml-1.5 mr-1 h-3 w-3 text-muted-foreground" />
+          {TIMEZONE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onSelectTimezone(opt.value)}
+              className={cn(
+                "rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-colors",
+                displayTimezone === opt.value
+                  ? "bg-secondary/20 text-secondary"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {opt.shortLabel}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

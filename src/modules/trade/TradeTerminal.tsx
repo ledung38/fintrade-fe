@@ -30,6 +30,7 @@ import { OrderFormPanel } from "./components/OrderFormPanel";
 import { RecentTradesPanel } from "./components/RecentTradesPanel";
 import { SymbolSelectorBar } from "./components/SymbolSelectorBar";
 import { UserOrdersPanel } from "./components/UserOrdersPanel";
+import { mergeHistoricalCandles } from "./utils/candle-sync";
 
 interface TickWsMessage {
   type: "TICK";
@@ -72,6 +73,7 @@ export function TradeTerminal() {
   const symbols = useBoundStore((s) => s.symbols);
   const selectedSymbol = useBoundStore((s) => s.selectedSymbol);
   const selectedInterval = useBoundStore((s) => s.selectedInterval);
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const tickers = useBoundStore((s) => s.tickers);
   const universes = useBoundStore((s) => s.universes);
   const userDetail = useBoundStore((s) => s.userDetail);
@@ -80,6 +82,7 @@ export function TradeTerminal() {
   const setSymbols = useBoundStore((s) => s.setSymbols);
   const setSelectedSymbol = useBoundStore((s) => s.setSelectedSymbol);
   const setSelectedInterval = useBoundStore((s) => s.setSelectedInterval);
+  const setDisplayTimezone = useBoundStore((s) => s.setDisplayTimezone);
   const setTickers = useBoundStore((s) => s.setTickers);
   const upsertTick = useBoundStore((s) => s.upsertTick);
   const setUniverses = useBoundStore((s) => s.setUniverses);
@@ -87,6 +90,8 @@ export function TradeTerminal() {
   const [candles, setCandles] = useState<Candlestick[]>([]);
   const [liveCandle, setLiveCandle] = useState<Candlestick | null>(null);
   const [loadingCandles, setLoadingCandles] = useState(false);
+  const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [depth, setDepth] = useState<OrderBookDepth | null>(null);
   const [recentTrades, setRecentTrades] = useState<Trade[]>([]);
   const [balances, setBalances] = useState<AccountBalanceItem[]>([]);
@@ -97,6 +102,12 @@ export function TradeTerminal() {
     "flat",
   );
   const prevPriceRef = useRef<string | null>(null);
+  const loadingHistoryLockRef = useRef<boolean>(false);
+  const oldestOpenTimeRef = useRef<number | null>(null);
+  const latestCloseTimeRef = useRef<number | null>(null);
+  const hasWsCandleStreamRef = useRef<boolean>(false);
+  const hasWsTickStreamRef = useRef<boolean>(false);
+  const rolloverFetchingRef = useRef<boolean>(false);
 
   // Sync ?symbol= query param on mount / URL change
   useEffect(() => {
@@ -177,25 +188,40 @@ export function TradeTerminal() {
     void refreshUserTradingState();
   }, [refreshUserTradingState]);
 
-  // Load symbol-specific candles, orderbook depth, and recent trades
+  // Load symbol-specific candles (initial 300 bars), orderbook depth, and recent trades
   useEffect(() => {
     let active = true;
     setLoadingCandles(true);
+    setLoadingMoreHistory(false);
+    setHasMoreHistory(selectedInterval !== "1s");
     setLiveCandle(null);
     prevPriceRef.current = null;
+    loadingHistoryLockRef.current = false;
+    oldestOpenTimeRef.current = null;
+    latestCloseTimeRef.current = null;
+    hasWsCandleStreamRef.current = false;
+    hasWsTickStreamRef.current = false;
+    rolloverFetchingRef.current = false;
     setPriceDirection("flat");
 
     Promise.allSettled([
       marketApi.getCandles({
         symbol: selectedSymbol,
         interval: selectedInterval,
-        limit: 200,
+        limit: 300,
       }),
       matchingApi.getOrderBookDepth(selectedSymbol, 20),
       matchingApi.getRecentTrades(selectedSymbol, 40),
     ]).then(([candleRes, depthRes, tradesRes]) => {
       if (!active) return;
-      setCandles(candleRes.status === "fulfilled" ? candleRes.value : []);
+      const loaded = candleRes.status === "fulfilled" ? candleRes.value : [];
+      setCandles(loaded);
+      oldestOpenTimeRef.current = loaded.length > 0 ? loaded[0].openTime : null;
+      latestCloseTimeRef.current =
+        loaded.length > 0 ? loaded[loaded.length - 1].closeTime : null;
+      if (loaded.length === 0 || selectedInterval === "1s") {
+        setHasMoreHistory(false);
+      }
       setDepth(depthRes.status === "fulfilled" ? depthRes.value : null);
       setRecentTrades(tradesRes.status === "fulfilled" ? tradesRes.value : []);
       setLoadingCandles(false);
@@ -206,12 +232,60 @@ export function TradeTerminal() {
     };
   }, [selectedSymbol, selectedInterval]);
 
+  // Infinite Historical Scroll: load older bars before oldestOpenTime when panning left
+  const handleLoadMoreHistory = useCallback(async () => {
+    if (selectedInterval === "1s") return;
+    if (loadingHistoryLockRef.current) return;
+    const oldest = oldestOpenTimeRef.current;
+    if (!oldest) return;
+
+    loadingHistoryLockRef.current = true;
+    setLoadingMoreHistory(true);
+    const reqSymbol = selectedSymbol;
+    const reqInterval = selectedInterval;
+
+    try {
+      const older = await marketApi.getCandles({
+        symbol: reqSymbol,
+        interval: reqInterval,
+        limit: 300,
+        endTime: oldest - 1,
+      });
+
+      const strictlyOlder = older.filter((c) => c.openTime < oldest);
+      if (strictlyOlder.length === 0) {
+        setHasMoreHistory(false);
+        return;
+      }
+
+      setCandles((prev) => {
+        const { merged, addedCount } = mergeHistoricalCandles(
+          strictlyOlder,
+          prev,
+        );
+        if (merged.length > 0) {
+          oldestOpenTimeRef.current = merged[0].openTime;
+        }
+        if (addedCount === 0) {
+          setHasMoreHistory(false);
+        }
+        return merged;
+      });
+    } catch {
+      // Ignore transient network errors; user can pan again to retry
+    } finally {
+      loadingHistoryLockRef.current = false;
+      setLoadingMoreHistory(false);
+    }
+  }, [selectedSymbol, selectedInterval]);
+
   // Subscribe to Centrifugo live public streams for active symbol + interval
   useEffect(() => {
     const unsubTick = centrifugoClient.subscribe<TickWsMessage>(
       CENTRIFUGO_CHANNELS.ticks(selectedSymbol),
       (msg) => {
         if (msg?.type !== "TICK" || !msg.data) return;
+        hasWsTickStreamRef.current = true;
         upsertTick(msg.data);
       },
       { userId: userDetail?.id },
@@ -221,6 +295,8 @@ export function TradeTerminal() {
       CENTRIFUGO_CHANNELS.candles(selectedSymbol, selectedInterval),
       (msg) => {
         if (msg?.type !== "CANDLE" || !msg.data) return;
+        hasWsCandleStreamRef.current = true;
+        latestCloseTimeRef.current = msg.data.closeTime;
         setLiveCandle(msg.data);
       },
       { userId: userDetail?.id },
@@ -266,6 +342,59 @@ export function TradeTerminal() {
       unsubTrades();
     };
   }, [selectedSymbol, selectedInterval, upsertTick, userDetail?.id]);
+
+  // Live fallback for ~400 non-featured altcoins (0 Binance REST weight — reads BE !miniTicker@arr RAM)
+  // Feeds Hybrid Optimistic Tick on chart and rolls over cleanly when a new bar opens
+  useEffect(() => {
+    if (selectedInterval === "1s") return;
+    let active = true;
+
+    const timer = setInterval(() => {
+      if (hasWsTickStreamRef.current && hasWsCandleStreamRef.current) {
+        return;
+      }
+
+      void marketApi
+        .getTicker(selectedSymbol)
+        .then((tick) => {
+          if (!active || !tick) return;
+          upsertTick(tick);
+
+          // When non-WS altcoin crosses active candle closeTime, fetch latest 2 bars to roll over OHLCV cleanly
+          const lastClose = latestCloseTimeRef.current;
+          if (
+            !hasWsCandleStreamRef.current &&
+            lastClose !== null &&
+            tick.timestamp > lastClose &&
+            !rolloverFetchingRef.current
+          ) {
+            rolloverFetchingRef.current = true;
+            void marketApi
+              .getCandles({
+                symbol: selectedSymbol,
+                interval: selectedInterval,
+                limit: 2,
+              })
+              .then((fresh) => {
+                if (!active || fresh.length === 0) return;
+                latestCloseTimeRef.current = fresh[fresh.length - 1].closeTime;
+                setCandles((prev) => mergeHistoricalCandles(prev, fresh).merged);
+                setLiveCandle(fresh[fresh.length - 1]);
+              })
+              .catch(() => {})
+              .finally(() => {
+                rolloverFetchingRef.current = false;
+              });
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [selectedSymbol, selectedInterval, upsertTick]);
 
   // Subscribe to private personal channel for instant Order & Balance updates
   useEffect(() => {
@@ -327,12 +456,14 @@ export function TradeTerminal() {
       <SymbolSelectorBar
         selectedSymbol={selectedSymbol}
         selectedInterval={selectedInterval}
+        displayTimezone={displayTimezone}
         symbols={symbols}
         tickers={tickers}
         universes={universes}
         priceDirection={priceDirection}
         onSelectSymbol={handleSelectSymbol}
         onSelectInterval={handleSelectInterval}
+        onSelectTimezone={setDisplayTimezone}
       />
 
       {/* Main 3-Column Trading Grid */}
@@ -344,7 +475,12 @@ export function TradeTerminal() {
             interval={selectedInterval}
             candles={candles}
             liveCandle={liveCandle}
+            liveTick={tickers[selectedSymbol] ?? null}
+            timezone={displayTimezone}
             loading={loadingCandles}
+            loadingMoreHistory={loadingMoreHistory}
+            hasMoreHistory={hasMoreHistory}
+            onLoadMoreHistory={() => void handleLoadMoreHistory()}
           />
           <div className="flex-1 bg-card">
             <UserOrdersPanel

@@ -1,7 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { formatDisplayTime } from "@/lib/utils/datetime";
 import { formatFinancial } from "@/lib/utils/financial";
+import useBoundStore from "@/stores";
 import type { Trade } from "@/types/trading";
 
 interface RecentTradesPanelProps {
@@ -19,6 +21,8 @@ export function RecentTradesPanel({
   baseCurrency,
   quoteCurrency,
 }: RecentTradesPanelProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
+
   return (
     <div className="flex h-full flex-col bg-card">
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
@@ -61,12 +65,7 @@ export function RecentTradesPanel({
                   {formatFinancial(tr.quantity, quantityDecimals)}
                 </span>
                 <span className="text-right text-muted-foreground">
-                  {new Date(tr.createdAt).toLocaleTimeString([], {
-                    hour12: false,
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    second: "2-digit",
-                  })}
+                  {formatDisplayTime(tr.createdAt, displayTimezone)}
                 </span>
               </div>
             );

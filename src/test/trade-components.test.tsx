@@ -1,5 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MarketsExplorer } from "@/modules/markets/MarketsExplorer";
+import {
+  applyOptimisticTickToCandle,
+  mergeHistoricalCandles,
+} from "@/modules/trade/utils/candle-sync";
 import { OrderBookPanel } from "@/modules/trade/components/OrderBookPanel";
 import { OrderFormPanel } from "@/modules/trade/components/OrderFormPanel";
 import { marketApi, orderApi } from "@/services/fintrade";
@@ -251,6 +255,123 @@ describe("FinTrade FE-2 Trade & Markets Components", () => {
       );
       fireEvent.click(screen.getByRole("button", { name: /Exchange Spot/i }));
       expect(screen.getByText("ZEC")).toBeInTheDocument();
+    });
+  });
+
+  describe("applyOptimisticTickToCandle (Hybrid Tick + Kline Sync)", () => {
+    const baseOpenCandle = {
+      symbol: "BTCUSDT",
+      interval: "1m" as const,
+      openTime: 1700000040000,
+      closeTime: 1700000099999,
+      open: "95000.00",
+      high: "95100.00",
+      low: "94950.00",
+      close: "95050.00",
+      volume: "12.50000",
+      tradesCount: 40,
+      isClosed: false,
+    };
+
+    it("updates close and expands high/low using BigNumber without mutating open or volume", () => {
+      const higher = applyOptimisticTickToCandle(baseOpenCandle, {
+        symbol: "BTCUSDT",
+        price: "95220.55",
+        quantity: "0.25",
+        timestamp: 1700000065000,
+        tradeId: "t1",
+        isBuyerMaker: false,
+      });
+
+      expect(higher).not.toBeNull();
+      expect(higher?.close).toBe("95220.55");
+      expect(higher?.high).toBe("95220.55");
+      expect(higher?.low).toBe("94950");
+      expect(higher?.open).toBe("95000.00");
+      expect(higher?.volume).toBe("12.50000");
+
+      const lower = applyOptimisticTickToCandle(higher, {
+        symbol: "BTCUSDT",
+        price: "94880.10",
+        quantity: "0.10",
+        timestamp: 1700000070000,
+        tradeId: "t2",
+        isBuyerMaker: true,
+      });
+
+      expect(lower?.close).toBe("94880.10");
+      expect(lower?.high).toBe("95220.55");
+      expect(lower?.low).toBe("94880.1");
+    });
+
+    it("rejects ticks on closed candles, out-of-window timestamps, or mismatched symbols", () => {
+      expect(
+        applyOptimisticTickToCandle(
+          { ...baseOpenCandle, isClosed: true },
+          {
+            symbol: "BTCUSDT",
+            price: "95300.00",
+            quantity: "0.1",
+            timestamp: 1700000065000,
+            tradeId: "t3",
+            isBuyerMaker: false,
+          },
+        ),
+      ).toBeNull();
+
+      // Past closeTime -> must wait for authoritative @kline to open next bar
+      expect(
+        applyOptimisticTickToCandle(baseOpenCandle, {
+          symbol: "BTCUSDT",
+          price: "95300.00",
+          quantity: "0.1",
+          timestamp: 1700000100000,
+          tradeId: "t4",
+          isBuyerMaker: false,
+        }),
+      ).toBeNull();
+
+      // Symbol mismatch
+      expect(
+        applyOptimisticTickToCandle(baseOpenCandle, {
+          symbol: "ETHUSDT",
+          price: "3500.00",
+          quantity: "1",
+          timestamp: 1700000065000,
+          tradeId: "t5",
+          isBuyerMaker: false,
+        }),
+      ).toBeNull();
+    });
+  });
+
+  describe("mergeHistoricalCandles (Infinite Scroll Prepend)", () => {
+    const makeBar = (openTime: number, close: string) => ({
+      symbol: "ZECUSDT",
+      interval: "1h" as const,
+      openTime,
+      closeTime: openTime + 3600000 - 1,
+      open: close,
+      high: close,
+      low: close,
+      close,
+      volume: "10",
+      tradesCount: 5,
+      isClosed: true,
+    });
+
+    it("prepends older bars sorted ascending, dedupes overlapping openTime, and reports exact addedCount", () => {
+      const current = [makeBar(3000, "45.00"), makeBar(4000, "46.00")];
+      const older = [
+        makeBar(1000, "42.00"),
+        makeBar(2000, "43.00"),
+        makeBar(3000, "44.99"), // overlap: current must win
+      ];
+
+      const { merged, addedCount } = mergeHistoricalCandles(older, current);
+      expect(addedCount).toBe(2);
+      expect(merged.map((c) => c.openTime)).toEqual([1000, 2000, 3000, 4000]);
+      expect(merged[2].close).toBe("45.00");
     });
   });
 });

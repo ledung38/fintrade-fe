@@ -5,8 +5,10 @@ import { BookOpen, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { formatDisplayDateTime } from "@/lib/utils/datetime";
 import { formatFinancial } from "@/lib/utils/financial";
 import { accountApi, type GetLedgerParams } from "@/services/fintrade";
+import useBoundStore from "@/stores";
 import type {
   BalanceType,
   LedgerDirection,
@@ -38,6 +40,7 @@ export function LedgerHistoryPanel({
   refreshSignal,
   onChangeCurrency,
 }: LedgerHistoryPanelProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [page, setPage] = useState(1);
@@ -204,9 +207,7 @@ export function LedgerHistoryPanel({
                       className="transition-colors hover:bg-accent/40"
                     >
                       <td className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">
-                        {new Date(entry.createdAt).toLocaleString([], {
-                          hour12: false,
-                        })}
+                        {formatDisplayDateTime(entry.createdAt, displayTimezone)}
                       </td>
                       <td className="px-3.5 py-2.5 font-semibold text-foreground">
                         {entry.currency ?? `#${entry.accountId}`}

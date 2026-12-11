@@ -1,4 +1,9 @@
 import { StateCreator } from "zustand";
+import {
+  DEFAULT_DISPLAY_TIMEZONE,
+  saveStoredTimezone,
+  type DisplayTimezone,
+} from "@/lib/utils/datetime";
 import type {
   CandleInterval,
   MarketSymbolInfo,
@@ -11,12 +16,14 @@ export type TMarketSlice = {
   symbols: MarketSymbolInfo[];
   selectedSymbol: string;
   selectedInterval: CandleInterval;
+  displayTimezone: DisplayTimezone;
   tickers: Record<string, MarketTick>;
   universes: Record<string, UniverseTierSummary>;
   realtimeState: RealtimeConnectionState;
   setSymbols: (symbols: MarketSymbolInfo[]) => void;
   setSelectedSymbol: (symbol: string) => void;
   setSelectedInterval: (interval: CandleInterval) => void;
+  setDisplayTimezone: (tz: DisplayTimezone) => void;
   setTickers: (tickers: Record<string, MarketTick>) => void;
   upsertTick: (tick: MarketTick) => void;
   setUniverses: (universes: Record<string, UniverseTierSummary>) => void;
@@ -29,6 +36,7 @@ const createMarketSlice: StateCreator<TMarketSlice, [], [], TMarketSlice> = (
   symbols: [],
   selectedSymbol: "BTCUSDT",
   selectedInterval: "5m",
+  displayTimezone: DEFAULT_DISPLAY_TIMEZONE,
   tickers: {},
   universes: {},
   realtimeState: "disconnected",
@@ -39,6 +47,11 @@ const createMarketSlice: StateCreator<TMarketSlice, [], [], TMarketSlice> = (
     set(() => ({ selectedSymbol: symbol.trim().toUpperCase() })),
 
   setSelectedInterval: (selectedInterval) => set(() => ({ selectedInterval })),
+
+  setDisplayTimezone: (displayTimezone) => {
+    saveStoredTimezone(displayTimezone);
+    set(() => ({ displayTimezone }));
+  },
 
   setTickers: (tickers) => set(() => ({ tickers })),
 

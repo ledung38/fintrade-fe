@@ -6,8 +6,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { cn } from "@/lib/utils";
+import {
+  formatDisplayDateTime,
+  formatDisplayTime,
+  type DisplayTimezone,
+} from "@/lib/utils/datetime";
 import { formatFinancial } from "@/lib/utils/financial";
 import { orderApi } from "@/services/fintrade";
+import useBoundStore from "@/stores";
 import type { Order, OrderStatus, Trade } from "@/types/trading";
 
 interface UserOrdersPanelProps {
@@ -32,6 +38,7 @@ export function UserOrdersPanel({
   isAuthenticated,
   onRefresh,
 }: UserOrdersPanelProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const [cancellingId, setCancellingId] = useState<number | null>(null);
 
   const openOrders = orders.filter(
@@ -95,6 +102,7 @@ export function UserOrdersPanel({
                 rows={openOrders}
                 showCancel
                 cancellingId={cancellingId}
+                timezone={displayTimezone}
                 onCancel={handleCancel}
                 emptyMessage="Không có lệnh nào đang mở"
               />
@@ -105,6 +113,7 @@ export function UserOrdersPanel({
                 rows={orders}
                 showCancel={false}
                 cancellingId={null}
+                timezone={displayTimezone}
                 onCancel={handleCancel}
                 emptyMessage="Chưa có lịch sử đặt lệnh"
               />
@@ -132,7 +141,7 @@ export function UserOrdersPanel({
                     {myTrades.map((t) => (
                       <tr key={t.id} className="hover:bg-accent/40">
                         <td className="px-3 py-2 text-muted-foreground">
-                          {new Date(t.createdAt).toLocaleString()}
+                          {formatDisplayDateTime(t.createdAt, displayTimezone)}
                         </td>
                         <td className="px-3 py-2 font-semibold">{t.symbol}</td>
                         <td
@@ -180,12 +189,14 @@ function OrdersTable({
   rows,
   showCancel,
   cancellingId,
+  timezone,
   onCancel,
   emptyMessage,
 }: {
   rows: Order[];
   showCancel: boolean;
   cancellingId: number | null;
+  timezone: DisplayTimezone;
   onCancel: (id: number) => void;
   emptyMessage: string;
 }) {
@@ -248,12 +259,7 @@ function OrdersTable({
               </span>
             </td>
             <td className="px-3 py-2 text-muted-foreground">
-              {new Date(ord.createdAt).toLocaleTimeString([], {
-                hour12: false,
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-              })}
+              {formatDisplayTime(ord.createdAt, timezone)}
             </td>
             {showCancel && (
               <td className="px-3 py-2 text-right">

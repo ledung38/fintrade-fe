@@ -2,6 +2,8 @@
 
 import { Activity, Cpu, Radio, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDisplayTime } from "@/lib/utils/datetime";
+import useBoundStore from "@/stores";
 import type {
   PipelineStatusResponse,
   RealtimeGatewayStatus,
@@ -51,6 +53,7 @@ export function PipelineHealthPanel({
   realtimeStatus,
   orderQueueStatus,
 }: PipelineHealthPanelProps) {
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const rebalance = signalStatus?.rebalance;
   const binance = marketPipeline?.binanceIngestion;
   const rabbitConnected = Boolean(
@@ -252,9 +255,7 @@ export function PipelineHealthPanel({
             label="Last Telemetry Update"
             value={
               orderQueueStatus?.timestamp
-                ? new Date(orderQueueStatus.timestamp).toLocaleTimeString([], {
-                    hour12: false,
-                  })
+                ? formatDisplayTime(orderQueueStatus.timestamp, displayTimezone)
                 : "--"
             }
           />

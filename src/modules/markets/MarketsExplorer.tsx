@@ -6,6 +6,7 @@ import { ArrowUpRight, Globe, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Routes } from "@/lib/enum/routes";
 import { cn } from "@/lib/utils";
+import { formatDisplayTime } from "@/lib/utils/datetime";
 import { formatFinancial } from "@/lib/utils/financial";
 import { marketApi } from "@/services/fintrade";
 import useBoundStore from "@/stores";
@@ -15,6 +16,7 @@ export function MarketsExplorer() {
   const symbols = useBoundStore((s) => s.symbols);
   const tickers = useBoundStore((s) => s.tickers);
   const universes = useBoundStore((s) => s.universes);
+  const displayTimezone = useBoundStore((s) => s.displayTimezone);
   const setSymbols = useBoundStore((s) => s.setSymbols);
   const setTickers = useBoundStore((s) => s.setTickers);
   const setUniverses = useBoundStore((s) => s.setUniverses);
@@ -239,9 +241,7 @@ export function MarketsExplorer() {
                       </td>
                       <td className="px-4 py-3 text-right text-muted-foreground">
                         {tick
-                          ? new Date(tick.timestamp).toLocaleTimeString([], {
-                              hour12: false,
-                            })
+                          ? formatDisplayTime(tick.timestamp, displayTimezone)
                           : "--"}
                       </td>
                       <td className="px-4 py-3 text-right">
