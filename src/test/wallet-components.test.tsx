@@ -7,8 +7,9 @@ import {
 } from "@testing-library/react";
 import { WalletDashboard } from "@/modules/wallet/WalletDashboard";
 import { AuditResultDialog } from "@/modules/wallet/components/AuditResultDialog";
+import { ExchangeCredentialsPanel } from "@/modules/wallet/components/ExchangeCredentialsPanel";
 import { FaucetDialog } from "@/modules/wallet/components/FaucetDialog";
-import { accountApi, marketApi } from "@/services/fintrade";
+import { accountApi, exchangeApi, marketApi } from "@/services/fintrade";
 import useBoundStore from "@/stores";
 
 jest.mock("sonner", () => ({
@@ -42,6 +43,7 @@ describe("FinTrade FE-4 Wallet, Sandbox Faucet & Double-Entry Audit", () => {
         username: "admin",
       });
 
+      jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([]);
       jest.spyOn(accountApi, "getBalances").mockResolvedValue({
         balances: [
           {
@@ -219,6 +221,80 @@ describe("FinTrade FE-4 Wallet, Sandbox Faucet & Double-Entry Audit", () => {
         ).toBeInTheDocument();
       });
       expect(screen.getByText("0.50000000")).toBeInTheDocument();
+    });
+  });
+
+  describe("ExchangeCredentialsPanel (Binance Testnet/Live API Keys & Kill Switch)", () => {
+    it("verifies API key balances and toggles Emergency Kill Switch", async () => {
+      jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([
+        {
+          id: 5,
+          userId: 1,
+          label: "Binance Testnet Bot",
+          exchange: "BINANCE",
+          environment: "TESTNET",
+          apiKeyMasked: "TEST••••9999",
+          isActive: true,
+          maxOrderNotionalUsdt: "1000.00000000",
+          killSwitchEnabled: false,
+          lastVerifiedAt: null,
+          createdAt: "2026-12-11T08:00:00.000Z",
+          updatedAt: "2026-12-11T08:00:00.000Z",
+        },
+      ]);
+
+      const verifySpy = jest
+        .spyOn(exchangeApi, "verifyCredential")
+        .mockResolvedValue({
+          credentialId: 5,
+          environment: "TESTNET",
+          canTrade: true,
+          accountType: "SPOT",
+          balances: [
+            {
+              asset: "USDT",
+              free: "5000.00000000",
+              locked: "0.00000000",
+              total: "5000.00000000",
+            },
+          ],
+          verifiedAt: "2026-12-11T08:05:00.000Z",
+        });
+
+      const riskSpy = jest
+        .spyOn(exchangeApi, "updateRiskControls")
+        .mockResolvedValue({
+          id: 5,
+          userId: 1,
+          label: "Binance Testnet Bot",
+          exchange: "BINANCE",
+          environment: "TESTNET",
+          apiKeyMasked: "TEST••••9999",
+          isActive: true,
+          maxOrderNotionalUsdt: "1000.00000000",
+          killSwitchEnabled: true,
+          lastVerifiedAt: "2026-12-11T08:05:00.000Z",
+          createdAt: "2026-12-11T08:00:00.000Z",
+          updatedAt: "2026-12-11T08:06:00.000Z",
+        });
+
+      render(<ExchangeCredentialsPanel />);
+
+      await waitFor(() => {
+        expect(screen.getByText("Binance Testnet Bot")).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /Verify & Balances/i }));
+      await waitFor(() => {
+        expect(verifySpy).toHaveBeenCalledWith(5);
+      });
+      expect(screen.getByText("5,000")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Kill Switch$/i }));
+      await waitFor(() => {
+        expect(riskSpy).toHaveBeenCalledWith(5, { killSwitchEnabled: true });
+      });
+      expect(screen.getByText("KILL SWITCH ON")).toBeInTheDocument();
     });
   });
 });

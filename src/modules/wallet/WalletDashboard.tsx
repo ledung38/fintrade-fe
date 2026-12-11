@@ -20,6 +20,7 @@ import { accountApi, marketApi } from "@/services/fintrade";
 import useBoundStore from "@/stores";
 import type { AccountBalanceItem } from "@/types/trading";
 import { AuditResultDialog } from "./components/AuditResultDialog";
+import { ExchangeCredentialsPanel } from "./components/ExchangeCredentialsPanel";
 import { FaucetDialog } from "./components/FaucetDialog";
 import { LedgerHistoryPanel } from "./components/LedgerHistoryPanel";
 
@@ -328,6 +329,9 @@ export function WalletDashboard() {
           </table>
         </div>
       </div>
+
+      {/* Exchange API Keys (Binance Testnet / Live Execution) */}
+      <ExchangeCredentialsPanel />
 
       {/* Paginated & Filterable Ledger History */}
       <LedgerHistoryPanel

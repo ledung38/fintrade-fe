@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import BigNumber from "bignumber.js";
 import { Bot } from "lucide-react";
@@ -18,12 +18,14 @@ import {
 } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
 import { isPositiveFinancial, toBigNumber } from "@/lib/utils/financial";
-import { botApi } from "@/services/fintrade";
+import { botApi, exchangeApi } from "@/services/fintrade";
 import {
   type BotConfig,
   type BotType,
   type CandleInterval,
   type CreateBotRequest,
+  type ExchangeCredential,
+  type ExecutionMode,
   type MarketMode,
   UNIVERSE_TIERS,
 } from "@/types/trading";
@@ -61,6 +63,8 @@ const createBotSchema = z
     botType: z.enum(["PORTFOLIO_REBALANCE", "GRID_TRADING", "ALPHA_SIGNAL"]),
     symbol: z.string().trim().optional(),
     marketMode: z.enum(["SPOT", "FUTURES"]),
+    executionMode: z.enum(["PAPER", "BINANCE_TESTNET", "BINANCE_LIVE"]),
+    credentialId: z.number().int().optional(),
     leverage: z.number().int().min(1).max(125),
     autoStart: z.boolean(),
 
@@ -228,6 +232,8 @@ export function CreateBotDialog({
       botType: "PORTFOLIO_REBALANCE",
       symbol: "BTCUSDT",
       marketMode: "SPOT",
+      executionMode: "PAPER",
+      credentialId: undefined,
       leverage: 1,
       autoStart: false,
       strategyCode: "combo_spot_v1",
@@ -246,6 +252,34 @@ export function CreateBotDialog({
 
   const botType = watch("botType");
   const marketMode = watch("marketMode");
+  const executionMode = watch("executionMode");
+
+  const [credentials, setCredentials] = useState<ExchangeCredential[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    void exchangeApi
+      .listCredentials()
+      .then((list) => setCredentials(list))
+      .catch(() => {});
+  }, [open]);
+
+  const matchingCredentials = credentials.filter((c) => {
+    if (executionMode === "BINANCE_LIVE") return c.environment === "LIVE";
+    if (executionMode === "BINANCE_TESTNET") return c.environment === "TESTNET";
+    return false;
+  });
+
+  useEffect(() => {
+    if (executionMode === "PAPER") {
+      setValue("credentialId", undefined);
+    } else if (matchingCredentials.length > 0) {
+      setValue("credentialId", matchingCredentials[0].id);
+    } else {
+      setValue("credentialId", undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [executionMode, credentials.length]);
 
   useEffect(() => {
     if (marketMode === "SPOT") {
@@ -255,6 +289,21 @@ export function CreateBotDialog({
 
   const onSubmit = async (values: CreateBotFormValues) => {
     try {
+      const isLiveMode = values.executionMode !== "PAPER";
+      if (isLiveMode && !values.credentialId) {
+        toast.error(
+          `Vui lòng chọn API Key cho chế độ ${values.executionMode} (tạo tại trang /wallet)`,
+        );
+        return;
+      }
+
+      const executionExtra = isLiveMode
+        ? {
+            executionMode: values.executionMode as ExecutionMode,
+            credentialId: values.credentialId,
+          }
+        : {};
+
       let payload: CreateBotRequest;
       const leverage = values.marketMode === "SPOT" ? 1 : values.leverage;
 
@@ -267,6 +316,7 @@ export function CreateBotDialog({
           marketMode: values.marketMode as MarketMode,
           leverage,
           autoStart: values.autoStart,
+          ...executionExtra,
           parameters: {
             strategyCode: values.strategyCode,
             universe,
@@ -296,6 +346,7 @@ export function CreateBotDialog({
           marketMode: values.marketMode as MarketMode,
           leverage,
           autoStart: values.autoStart,
+          ...executionExtra,
           parameters: {
             lowerPrice: toBigNumber(values.lowerPrice || "0").toFixed(
               8,
@@ -320,6 +371,7 @@ export function CreateBotDialog({
           marketMode: values.marketMode as MarketMode,
           leverage,
           autoStart: values.autoStart,
+          ...executionExtra,
           parameters: {
             strategyCode: values.strategyCode,
             candleInterval: values.candleInterval,
@@ -424,6 +476,53 @@ export function CreateBotDialog({
                 <option value="FUTURES">FUTURES (Schema Ready)</option>
               </select>
             </div>
+          </div>
+
+          {/* Execution Mode & API Key Routing (Paper vs Binance Testnet/Live) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bot-execution-mode" className={labelClass}>
+                Execution Mode (Đường ray khớp lệnh)
+              </label>
+              <select
+                id="bot-execution-mode"
+                {...register("executionMode")}
+                className={inputClass}
+              >
+                <option value="PAPER">PAPER (Tiền ảo nội bộ)</option>
+                <option value="BINANCE_TESTNET">
+                  BINANCE_TESTNET (API Key Testnet)
+                </option>
+                <option value="BINANCE_LIVE">
+                  BINANCE_LIVE (Tiền thật Binance)
+                </option>
+              </select>
+            </div>
+
+            {executionMode !== "PAPER" && (
+              <div>
+                <label htmlFor="bot-credential" className={labelClass}>
+                  Exchange API Key ({executionMode === "BINANCE_LIVE" ? "LIVE" : "TESTNET"})
+                </label>
+                {matchingCredentials.length === 0 ? (
+                  <div className="flex h-9 items-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] text-amber-400">
+                    Chưa có key {executionMode === "BINANCE_LIVE" ? "LIVE" : "TESTNET"} — thêm tại /wallet
+                  </div>
+                ) : (
+                  <select
+                    id="bot-credential"
+                    {...register("credentialId", { valueAsNumber: true })}
+                    className={inputClass}
+                  >
+                    {matchingCredentials.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        #{c.id} • {c.label} ({c.apiKeyMasked})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
           </div>
 
           {marketMode === "FUTURES" && (

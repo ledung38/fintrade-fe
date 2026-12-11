@@ -8,4 +8,5 @@ export {
 } from "./order.api";
 export { matchingApi } from "./matching.api";
 export { botApi } from "./bot.api";
+export { exchangeApi } from "./exchange.api";
 export { realtimeApi } from "./realtime.api";

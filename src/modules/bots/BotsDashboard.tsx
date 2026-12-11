@@ -353,12 +353,28 @@ export function BotsDashboard() {
                         className="transition-colors hover:bg-accent/30"
                       >
                         <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-foreground">
                               {bot.name}
                             </span>
                             <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                               #{bot.id}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
+                                bot.executionMode === "BINANCE_LIVE"
+                                  ? "bg-rose-500/15 text-rose-500"
+                                  : bot.executionMode === "BINANCE_TESTNET"
+                                    ? "bg-sky-500/15 text-sky-400"
+                                    : "bg-primary/10 text-primary",
+                              )}
+                            >
+                              {bot.executionMode === "BINANCE_LIVE"
+                                ? "LIVE"
+                                : bot.executionMode === "BINANCE_TESTNET"
+                                  ? "TESTNET"
+                                  : "PAPER"}
                             </span>
                           </div>
                           <div className="mt-1 font-mono text-[11px] text-muted-foreground">

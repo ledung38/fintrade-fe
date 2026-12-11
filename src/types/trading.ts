@@ -13,6 +13,8 @@ export type OrderStatus =
   | "REJECTED";
 
 export type MarketMode = "SPOT" | "FUTURES";
+export type ExecutionMode = "PAPER" | "BINANCE_TESTNET" | "BINANCE_LIVE";
+export type ExchangeEnvironment = "TESTNET" | "LIVE";
 export type PositionSide = "LONG" | "SHORT";
 export type MarginMode = "ISOLATED" | "CROSS";
 export type BalanceType = "AVAILABLE" | "LOCKED";
@@ -233,6 +235,8 @@ export interface CreateOrderRequest {
   type: OrderType;
   quantity: string;
   price?: string;
+  executionMode?: ExecutionMode;
+  credentialId?: number;
 }
 
 export interface Order {
@@ -248,6 +252,11 @@ export interface Order {
   lockedCurrency: string;
   lockedAmount: string;
   marketMode?: MarketMode;
+  executionMode?: ExecutionMode;
+  credentialId?: number | null;
+  exchangeOrderId?: string | null;
+  exchangeClientOrderId?: string | null;
+  averageFillPrice?: string | null;
   positionSide?: PositionSide | null;
   leverage?: number;
   reduceOnly?: boolean;
@@ -304,6 +313,8 @@ export interface BotConfig {
   name: string;
   marketMode: MarketMode;
   leverage: number;
+  executionMode?: ExecutionMode;
+  credentialId?: number | null;
   parameters: Record<string, unknown>;
   isActive: boolean;
   realizedPnl: string;
@@ -320,8 +331,57 @@ export interface CreateBotRequest {
   symbol?: string;
   marketMode?: MarketMode;
   leverage?: number;
+  executionMode?: ExecutionMode;
+  credentialId?: number;
   parameters: Record<string, unknown>;
   autoStart?: boolean;
+}
+
+// ---- Exchange API Credentials & Live Execution ----
+export interface ExchangeCredential {
+  id: number;
+  userId: number;
+  label: string;
+  exchange: string;
+  environment: ExchangeEnvironment;
+  apiKeyMasked: string;
+  isActive: boolean;
+  maxOrderNotionalUsdt: string;
+  killSwitchEnabled: boolean;
+  lastVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateExchangeCredentialRequest {
+  label: string;
+  environment: ExchangeEnvironment;
+  apiKey: string;
+  apiSecret: string;
+  maxOrderNotionalUsdt?: string;
+}
+
+export interface UpdateCredentialRiskRequest {
+  label?: string;
+  maxOrderNotionalUsdt?: string;
+  killSwitchEnabled?: boolean;
+  isActive?: boolean;
+}
+
+export interface BinanceLiveBalanceItem {
+  asset: string;
+  free: string;
+  locked: string;
+  total: string;
+}
+
+export interface VerifyCredentialResult {
+  credentialId: number;
+  environment: ExchangeEnvironment;
+  canTrade: boolean;
+  accountType: string;
+  balances: BinanceLiveBalanceItem[];
+  verifiedAt: string;
 }
 
 export interface EnrichedBotPosition {

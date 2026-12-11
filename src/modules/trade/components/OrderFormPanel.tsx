@@ -15,11 +15,14 @@ import {
   toBigNumber,
 } from "@/lib/utils/financial";
 import {
+  exchangeApi,
   generateOrderIdempotencyKey,
   orderApi,
 } from "@/services/fintrade";
 import type {
   AccountBalanceItem,
+  ExchangeCredential,
+  ExecutionMode,
   OrderSide,
   OrderType,
 } from "@/types/trading";
@@ -53,9 +56,47 @@ export function OrderFormPanel({
 }: OrderFormPanelProps) {
   const [side, setSide] = useState<OrderSide>("BUY");
   const [orderType, setOrderType] = useState<OrderType>("LIMIT");
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("PAPER");
+  const [credentials, setCredentials] = useState<ExchangeCredential[]>([]);
+  const [credentialId, setCredentialId] = useState<number | undefined>(
+    undefined,
+  );
   const [price, setPrice] = useState<string>("");
   const [quantity, setQuantity] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || executionMode === "PAPER") return;
+    void exchangeApi
+      .listCredentials()
+      .then((list) => setCredentials(list))
+      .catch(() => {});
+  }, [isAuthenticated, executionMode]);
+
+  const matchingCredentials = useMemo(
+    () =>
+      credentials.filter((c) => {
+        if (executionMode === "BINANCE_LIVE") return c.environment === "LIVE";
+        if (executionMode === "BINANCE_TESTNET")
+          return c.environment === "TESTNET";
+        return false;
+      }),
+    [credentials, executionMode],
+  );
+
+  useEffect(() => {
+    if (executionMode === "PAPER") {
+      setCredentialId(undefined);
+    } else if (matchingCredentials.length > 0) {
+      setCredentialId((prev) =>
+        matchingCredentials.some((c) => c.id === prev)
+          ? prev
+          : matchingCredentials[0].id,
+      );
+    } else {
+      setCredentialId(undefined);
+    }
+  }, [executionMode, matchingCredentials]);
 
   // Sync price when user clicks a level in OrderBook
   useEffect(() => {
@@ -126,6 +167,12 @@ export function OrderFormPanel({
       toast.error("Giá đặt lệnh LIMIT phải lớn hơn 0");
       return;
     }
+    if (executionMode !== "PAPER" && !credentialId) {
+      toast.error(
+        `Chưa có API Key cho chế độ ${executionMode}. Vui lòng thêm API Key tại /wallet`,
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -138,6 +185,9 @@ export function OrderFormPanel({
           quantity: toBigNumber(quantity).toFixed(8, BigNumber.ROUND_DOWN),
           ...(orderType === "LIMIT"
             ? { price: toBigNumber(price).toFixed(8, BigNumber.ROUND_DOWN) }
+            : {}),
+          ...(executionMode !== "PAPER"
+            ? { executionMode, credentialId }
             : {}),
         },
         idempotencyKey,
@@ -159,14 +209,69 @@ export function OrderFormPanel({
 
   return (
     <div className="flex h-full flex-col bg-card p-3.5">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground">
           Place Order
         </h2>
-        <span className="font-mono text-[10px] text-muted-foreground">
-          Spot • BigNumber
-        </span>
+        <div className="flex items-center gap-0.5 rounded-md border border-border bg-background p-0.5 font-mono text-[10px]">
+          {(
+            [
+              { value: "PAPER", label: "Paper" },
+              { value: "BINANCE_TESTNET", label: "Testnet" },
+              { value: "BINANCE_LIVE", label: "Live" },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              onClick={() => setExecutionMode(m.value)}
+              className={cn(
+                "rounded px-1.5 py-0.5 font-medium transition-colors",
+                executionMode === m.value
+                  ? m.value === "BINANCE_LIVE"
+                    ? "bg-rose-600 text-white"
+                    : m.value === "BINANCE_TESTNET"
+                      ? "bg-sky-600 text-white"
+                      : "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {executionMode !== "PAPER" && (
+        <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-muted/30 p-2">
+          {matchingCredentials.length === 0 ? (
+            <div className="text-[11px] text-amber-400">
+              Chưa có API Key {executionMode === "BINANCE_LIVE" ? "LIVE" : "TESTNET"} —{" "}
+              <Link href={Routes.WALLET} className="underline">
+                thêm tại /wallet
+              </Link>
+            </div>
+          ) : (
+            <select
+              aria-label="Select exchange API key"
+              value={credentialId ?? ""}
+              onChange={(e) => setCredentialId(Number(e.target.value))}
+              className="h-7 w-full rounded border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+            >
+              {matchingCredentials.map((c) => (
+                <option key={c.id} value={c.id}>
+                  #{c.id} {c.label} ({c.apiKeyMasked})
+                </option>
+              ))}
+            </select>
+          )}
+          {executionMode === "BINANCE_LIVE" && (
+            <div className="text-[10px] font-medium text-rose-400">
+              Lệnh gửi thẳng lên Binance bằng tiền thật (không qua Matching nội bộ).
+            </div>
+          )}
+        </div>
+      )}
 
       {/* BUY / SELL Toggle */}
       <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">

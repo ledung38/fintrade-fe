@@ -10,6 +10,7 @@ import { BotPositionsDrawer } from "@/modules/bots/components/BotPositionsDrawer
 import { CreateBotDialog } from "@/modules/bots/components/CreateBotDialog";
 import {
   botApi,
+  exchangeApi,
   marketApi,
   orderApi,
   realtimeApi,
@@ -201,6 +202,7 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
 
   describe("CreateBotDialog", () => {
     it("submits PORTFOLIO_REBALANCE config with BigNumber 8-decimal parameters", async () => {
+      jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([]);
       const createSpy = jest
         .spyOn(botApi, "createBot")
         .mockResolvedValue(MOCK_PORTFOLIO_BOT);
