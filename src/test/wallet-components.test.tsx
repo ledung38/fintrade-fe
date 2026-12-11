@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { WalletDashboard } from "@/modules/wallet/WalletDashboard";
 import { AuditResultDialog } from "@/modules/wallet/components/AuditResultDialog";
+import { BinanceLiveWalletView } from "@/modules/wallet/components/BinanceLiveWalletView";
 import { ExchangeCredentialsPanel } from "@/modules/wallet/components/ExchangeCredentialsPanel";
 import { FaucetDialog } from "@/modules/wallet/components/FaucetDialog";
 import { accountApi, exchangeApi, marketApi } from "@/services/fintrade";
@@ -295,6 +296,73 @@ describe("FinTrade FE-4 Wallet, Sandbox Faucet & Double-Entry Audit", () => {
         expect(riskSpy).toHaveBeenCalledWith(5, { killSwitchEnabled: true });
       });
       expect(screen.getByText("KILL SWITCH ON")).toBeInTheDocument();
+    });
+  });
+
+  describe("BinanceLiveWalletView (Real Binance Spot Equity & Allocation %)", () => {
+    it("computes Binance Spot Total Equity and Allocation % using BigNumber.js", async () => {
+      useBoundStore.setState({
+        tickers: {
+          BTCUSDT: {
+            symbol: "BTCUSDT",
+            price: "100000.00",
+            quantity: "1",
+            timestamp: Date.now(),
+            tradeId: "1",
+            isBuyerMaker: false,
+          },
+        },
+      });
+
+      jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([
+        {
+          id: 9,
+          userId: 1,
+          label: "Binance Live Main",
+          exchange: "BINANCE",
+          environment: "LIVE",
+          apiKeyMasked: "LIVE••••1111",
+          isActive: true,
+          maxOrderNotionalUsdt: "5000.00000000",
+          killSwitchEnabled: false,
+          lastVerifiedAt: "2026-12-11T08:00:00.000Z",
+          createdAt: "2026-12-11T08:00:00.000Z",
+          updatedAt: "2026-12-11T08:00:00.000Z",
+        },
+      ]);
+
+      jest.spyOn(exchangeApi, "getLiveBalances").mockResolvedValue({
+        credentialId: 9,
+        environment: "LIVE",
+        balances: [
+          {
+            asset: "USDT",
+            free: "10000.00000000",
+            locked: "0.00000000",
+            total: "10000.00000000",
+          },
+          {
+            asset: "BTC",
+            free: "0.30000000",
+            locked: "0.00000000",
+            total: "0.30000000",
+          },
+        ],
+        fetchedAt: "2026-12-11T09:00:00.000Z",
+        cached: false,
+      });
+
+      render(<BinanceLiveWalletView />);
+
+      // Total Equity = 10,000 + (0.3 * 100,000) = $40,000.00
+      await waitFor(() => {
+        expect(screen.getByText("$40,000.00")).toBeInTheDocument();
+      });
+
+      // BTC = 30,000 / 40,000 = 75.00%; USDT = 10,000 / 40,000 = 25.00%
+      expect(screen.getByText("75.00%")).toBeInTheDocument();
+      expect(screen.getByText("25.00%")).toBeInTheDocument();
+      expect(screen.getByText("BINANCE LIVE (TIỀN THẬT)")).toBeInTheDocument();
     });
   });
 });

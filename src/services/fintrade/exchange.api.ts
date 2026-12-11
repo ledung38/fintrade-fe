@@ -20,12 +20,16 @@ export const exchangeApi = {
       `/exchange/credentials/${id}/verify`,
     ),
 
-  getLiveBalances: (id: number) =>
+  getLiveBalances: (id: number, refresh = false) =>
     apiClient.get<{
       credentialId: number;
       environment: ExchangeEnvironment;
       balances: BinanceLiveBalanceItem[];
-    }>(`/exchange/credentials/${id}/balances`),
+      fetchedAt?: string;
+      cached?: boolean;
+    }>(`/exchange/credentials/${id}/balances`, {
+      params: refresh ? { refresh: "true" } : undefined,
+    }),
 
   updateRiskControls: (id: number, payload: UpdateCredentialRiskRequest) =>
     apiClient.patch<ExchangeCredential>(

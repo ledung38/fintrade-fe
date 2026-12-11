@@ -24,7 +24,13 @@ import type {
   VerifyCredentialResult,
 } from "@/types/trading";
 
-export function ExchangeCredentialsPanel() {
+interface ExchangeCredentialsPanelProps {
+  onCredentialsChange?: (list: ExchangeCredential[]) => void;
+}
+
+export function ExchangeCredentialsPanel({
+  onCredentialsChange,
+}: ExchangeCredentialsPanelProps = {}) {
   const displayTimezone = useBoundStore((s) => s.displayTimezone);
 
   const [credentials, setCredentials] = useState<ExchangeCredential[]>([]);
@@ -49,12 +55,13 @@ export function ExchangeCredentialsPanel() {
     try {
       const data = await exchangeApi.listCredentials();
       setCredentials(data);
+      onCredentialsChange?.(data);
     } catch {
       // Non-blocking when offline
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onCredentialsChange]);
 
   useEffect(() => {
     void loadCredentials();
@@ -83,7 +90,11 @@ export function ExchangeCredentialsPanel() {
           BigNumber.ROUND_DOWN,
         ),
       });
-      setCredentials((prev) => [created, ...prev]);
+      setCredentials((prev) => {
+        const next = [created, ...prev];
+        onCredentialsChange?.(next);
+        return next;
+      });
       setApiKey("");
       setApiSecret("");
       setShowAddForm(false);
@@ -127,9 +138,11 @@ export function ExchangeCredentialsPanel() {
       const updated = await exchangeApi.updateRiskControls(cred.id, {
         killSwitchEnabled: !cred.killSwitchEnabled,
       });
-      setCredentials((prev) =>
-        prev.map((c) => (c.id === cred.id ? updated : c)),
-      );
+      setCredentials((prev) => {
+        const next = prev.map((c) => (c.id === cred.id ? updated : c));
+        onCredentialsChange?.(next);
+        return next;
+      });
       toast.success(
         updated.killSwitchEnabled
           ? `Đã BẬT Emergency Kill Switch trên "${updated.label}" (chặn 100% lệnh mới)`
@@ -148,7 +161,11 @@ export function ExchangeCredentialsPanel() {
     setBusyId(cred.id);
     try {
       await exchangeApi.deleteCredential(cred.id);
-      setCredentials((prev) => prev.filter((c) => c.id !== cred.id));
+      setCredentials((prev) => {
+        const next = prev.filter((c) => c.id !== cred.id);
+        onCredentialsChange?.(next);
+        return next;
+      });
       toast.success(`Đã xóa API Key "${cred.label}"`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Xóa API Key thất bại");

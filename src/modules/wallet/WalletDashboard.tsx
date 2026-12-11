@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Droplets,
+  KeyRound,
   Lock,
   RefreshCw,
   ShieldCheck,
@@ -15,20 +16,24 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Routes } from "@/lib/enum/routes";
+import { cn } from "@/lib/utils";
 import { formatFinancial, toBigNumber } from "@/lib/utils/financial";
 import { accountApi, marketApi } from "@/services/fintrade";
 import useBoundStore from "@/stores";
 import type { AccountBalanceItem } from "@/types/trading";
 import { AuditResultDialog } from "./components/AuditResultDialog";
-import { ExchangeCredentialsPanel } from "./components/ExchangeCredentialsPanel";
+import { BinanceLiveWalletView } from "./components/BinanceLiveWalletView";
 import { FaucetDialog } from "./components/FaucetDialog";
 import { LedgerHistoryPanel } from "./components/LedgerHistoryPanel";
+
+type WalletTab = "PAPER" | "BINANCE";
 
 export function WalletDashboard() {
   const isAuthenticated = useBoundStore((s) => s.isAuthenticated);
   const tickers = useBoundStore((s) => s.tickers);
   const setTickers = useBoundStore((s) => s.setTickers);
 
+  const [activeTab, setActiveTab] = useState<WalletTab>("PAPER");
   const [balances, setBalances] = useState<AccountBalanceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [faucetOpen, setFaucetOpen] = useState(false);
@@ -155,34 +160,72 @@ export function WalletDashboard() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            loading={loading}
-            onClick={() => {
-              void fetchWalletData();
-              setLedgerRefreshSignal((n) => n + 1);
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>Refresh</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setFaucetCurrency("USDT");
-              setFaucetOpen(true);
-            }}
-          >
-            <Droplets className="h-4 w-4" />
-            <span>Sandbox Faucet</span>
-          </Button>
+          {activeTab === "PAPER" && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={loading}
+                onClick={() => {
+                  void fetchWalletData();
+                  setLedgerRefreshSignal((n) => n + 1);
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setFaucetCurrency("USDT");
+                  setFaucetOpen(true);
+                }}
+              >
+                <Droplets className="h-4 w-4" />
+                <span>Sandbox Faucet</span>
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* KPI Summary Strip */}
+      {/* Wallet Mode Switcher: Strictly separate Paper Sandbox vs Real Binance Spot */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("PAPER")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors",
+            activeTab === "PAPER"
+              ? "bg-primary text-primary-foreground"
+              : "bg-card text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Wallet className="h-3.5 w-3.5" />
+          <span>Paper Wallet (Sandbox)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("BINANCE")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors",
+            activeTab === "BINANCE"
+              ? "bg-secondary/20 text-secondary"
+              : "bg-card text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          <span>Binance Wallet (Testnet / Live)</span>
+        </button>
+      </div>
+
+      {activeTab === "BINANCE" ? (
+        <BinanceLiveWalletView />
+      ) : (
+        <>
+          {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="text-xs text-muted-foreground">
@@ -330,9 +373,6 @@ export function WalletDashboard() {
         </div>
       </div>
 
-      {/* Exchange API Keys (Binance Testnet / Live Execution) */}
-      <ExchangeCredentialsPanel />
-
       {/* Paginated & Filterable Ledger History */}
       <LedgerHistoryPanel
         currencies={currencyList}
@@ -340,6 +380,8 @@ export function WalletDashboard() {
         refreshSignal={ledgerRefreshSignal}
         onChangeCurrency={setLedgerCurrency}
       />
+        </>
+      )}
 
       {/* Modals */}
       <FaucetDialog
