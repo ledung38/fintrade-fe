@@ -1,0 +1,83 @@
+name: FinTrade Frontend CI/CD
+
+on:
+  pull_request:
+    branches: ["master", "develop"]
+  push:
+    branches: ["master"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: fintrade-fe-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # 1. CI: Typecheck, Lint, Jest & Next.js Build (GitHub-hosted isolated runner)
+  # ----------------------------------------------------------------------------
+  ci-frontend:
+    name: CI — Next.js Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "yarn"
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Run Jest unit & component tests
+        run: yarn test
+
+      - name: Verify production build
+        run: yarn build
+
+  # ----------------------------------------------------------------------------
+  # 2. CD: Deploy to Home Server via Self-Hosted Runner (No SSH / No open ports)
+  # ----------------------------------------------------------------------------
+  deploy-homeserver:
+    name: CD — Deploy Frontend to homeserver
+    needs: [ci-frontend]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    runs-on: [self-hosted, linux, x64, homeserver]
+    concurrency:
+      group: homeserver-deploy-fintrade-fe
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout exact tested commit
+        uses: actions/checkout@v4
+
+      - name: Sync source to /home/dung/apps/fintrade/fintrade-fe
+        run: |
+          set -euo pipefail
+          TARGET_DIR="/home/dung/apps/fintrade/fintrade-fe"
+          mkdir -p "${TARGET_DIR}"
+
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='node_modules' \
+            --exclude='.next' \
+            "${GITHUB_WORKSPACE}/" "${TARGET_DIR}/"
+
+      - name: Build & Zero-Drama Restart on homeserver
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          /home/dung/scripts/deploy-service.sh fe
