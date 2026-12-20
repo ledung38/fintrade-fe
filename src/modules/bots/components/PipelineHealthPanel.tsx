@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Cpu, Radio, Server } from "lucide-react";
+import { Cpu, Radio, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDisplayTime } from "@/lib/utils/datetime";
 import useBoundStore from "@/stores";
@@ -112,54 +112,6 @@ export function PipelineHealthPanel({
             <MetricRow
               label="Last Rebalance ID"
               value={rebalance.lastRebalanceId ?? "--"}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Single Alpha Signal Pipeline (trading.signals) */}
-      <div className="rounded-xl border border-border bg-card p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Activity className="h-4 w-4 text-primary" />
-            <span>Single Alpha Signal Pipeline</span>
-          </h3>
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
-            trading.signals
-          </span>
-        </div>
-
-        {!signalStatus ? (
-          <p className="text-xs text-muted-foreground">
-            Chưa kết nối được endpoint /api/bots/signals/status.
-          </p>
-        ) : (
-          <div className="divide-y divide-border/50">
-            <MetricRow
-              label="Active Alpha Bots"
-              value={signalStatus.activeAlphaBots}
-              tone={signalStatus.activeAlphaBots > 0 ? "good" : "default"}
-            />
-            <MetricRow
-              label="Signals Received / Orders Triggered"
-              value={`${signalStatus.totalSignalsReceived} / ${signalStatus.totalOrdersTriggered}`}
-            />
-            <MetricRow
-              label="Skipped (Stale / Dup / NoMatch)"
-              value={`${signalStatus.totalSkippedStale} / ${signalStatus.totalSkippedDuplicate} / ${signalStatus.totalSkippedNoMatch}`}
-            />
-            <MetricRow
-              label="Order Errors"
-              value={signalStatus.totalOrderErrors}
-              tone={signalStatus.totalOrderErrors > 0 ? "bad" : "good"}
-            />
-            <MetricRow
-              label="Latency / Queue Lag"
-              value={`${signalStatus.lastSignalLatencyMs ?? "--"} ms / ${signalStatus.lastQueueLagMs ?? "--"} ms`}
-            />
-            <MetricRow
-              label="Last Signal ID"
-              value={signalStatus.lastSignalId ?? "--"}
             />
           </div>
         )}

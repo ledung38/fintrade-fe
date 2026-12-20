@@ -57,7 +57,6 @@ type TypeFilter = "ALL" | BotType;
 const BOT_TYPE_LABELS: Record<BotType, string> = {
   PORTFOLIO_REBALANCE: "Portfolio Rebalance",
   GRID_TRADING: "Grid Trading",
-  ALPHA_SIGNAL: "Alpha Signal",
 };
 
 function summarizeParameters(bot: BotConfig): string {
@@ -71,13 +70,10 @@ function summarizeParameters(bot: BotConfig): string {
       : "--";
     return `${code} • ${univ} • ${iv} • Budget ${budget}`;
   }
-  if (bot.botType === "GRID_TRADING") {
-    const lo = p.lowerPrice ? formatFinancial(String(p.lowerPrice), 2) : "--";
-    const hi = p.upperPrice ? formatFinancial(String(p.upperPrice), 2) : "--";
-    const lvls = String(p.gridLevels ?? "--");
-    return `[${lo} – ${hi}] • ${lvls} levels • Qty ${String(p.quantityPerGrid ?? "--")}`;
-  }
-  return `${String(p.strategyCode ?? "--")} • ${String(p.candleInterval ?? "--")} • Qty ${String(p.orderQuantity ?? "--")}`;
+  const lo = p.lowerPrice ? formatFinancial(String(p.lowerPrice), 2) : "--";
+  const hi = p.upperPrice ? formatFinancial(String(p.upperPrice), 2) : "--";
+  const lvls = String(p.gridLevels ?? "--");
+  return `[${lo} – ${hi}] • ${lvls} levels • Qty ${String(p.quantityPerGrid ?? "--")}`;
 }
 
 export function BotsDashboard() {
@@ -280,9 +276,8 @@ export function BotsDashboard() {
             <code className="font-mono text-foreground">
               PORTFOLIO_REBALANCE
             </code>{" "}
-            (BQSim / Python Quant Worker),{" "}
-            <code className="font-mono text-foreground">GRID_TRADING</code>,{" "}
-            <code className="font-mono text-foreground">ALPHA_SIGNAL</code>, vị
+            (BQSim / Python Quant Worker) và{" "}
+            <code className="font-mono text-foreground">GRID_TRADING</code>, vị
             thế cô lập{" "}
             <code className="font-mono text-foreground">bot_position</code> và
             độ trễ pipeline.
@@ -412,14 +407,8 @@ export function BotsDashboard() {
 
         {activeTab === "BOTS" && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                "ALL",
-                "PORTFOLIO_REBALANCE",
-                "GRID_TRADING",
-                "ALPHA_SIGNAL",
-              ] as const
-            ).map((t) => (
+            {(["ALL", "PORTFOLIO_REBALANCE", "GRID_TRADING"] as const).map(
+              (t) => (
               <button
                 key={t}
                 type="button"
@@ -463,7 +452,7 @@ export function BotsDashboard() {
                     >
                       {loading
                         ? "Đang tải danh sách bot từ fintrade-be..."
-                        : "Chưa có bot nào. Bấm \"Tạo Bot mới\" để khởi tạo chiến lược Portfolio Rebalance, Grid hoặc Alpha Signal."}
+                        : "Chưa có bot nào. Bấm \"Tạo Bot mới\" để khởi tạo chiến lược Portfolio Rebalance hoặc Grid Trading."}
                     </td>
                   </tr>
                 ) : (
