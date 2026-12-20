@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Activity, KeyRound, Lock, User } from "lucide-react";
@@ -164,6 +165,16 @@ export function LoginModule() {
             Điền nhanh
           </button>
         </div>
+
+        <p className="mt-5 text-center text-sm text-muted-foreground">
+          Chưa có tài khoản?{" "}
+          <Link
+            href={Routes.REGISTER}
+            className="font-medium text-primary hover:underline"
+          >
+            Đăng ký ngay
+          </Link>
+        </p>
       </div>
     </div>
   );
