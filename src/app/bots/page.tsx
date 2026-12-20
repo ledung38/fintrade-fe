@@ -5,7 +5,7 @@ import { BotsDashboard } from "@/modules/bots/BotsDashboard";
 export const metadata = buildMetadata({
   title: "Trading Bots",
   description:
-    "FinTrade Portfolio Rebalance, Grid Trading & Alpha Signal Bots with Isolated Positions and Pipeline Health",
+    "FinTrade Portfolio Rebalance & Grid Trading Bots with Isolated Positions and Pipeline Health",
   path: "/bots",
 });
 

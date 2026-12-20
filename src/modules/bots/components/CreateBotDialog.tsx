@@ -41,11 +41,6 @@ const BOT_TYPES: { value: BotType; label: string; desc: string }[] = [
     label: "Grid Trading",
     desc: "Lưới giá tự động mua thấp bán cao trên 1 cặp Spot",
   },
-  {
-    value: "ALPHA_SIGNAL",
-    label: "Alpha Signal",
-    desc: "Nhận tín hiệu BUY/SELL đơn coin từ queue trading.signals",
-  },
 ];
 
 const STRATEGY_INTERVALS: CandleInterval[] = [
@@ -60,7 +55,7 @@ const STRATEGY_INTERVALS: CandleInterval[] = [
 const createBotSchema = z
   .object({
     name: z.string().trim().min(2, "Tên bot tối thiểu 2 ký tự").max(80),
-    botType: z.enum(["PORTFOLIO_REBALANCE", "GRID_TRADING", "ALPHA_SIGNAL"]),
+    botType: z.enum(["PORTFOLIO_REBALANCE", "GRID_TRADING"]),
     symbol: z.string().trim().optional(),
     marketMode: z.enum(["SPOT", "FUTURES"]),
     executionMode: z.enum(["PAPER", "BINANCE_TESTNET", "BINANCE_LIVE"]),
@@ -68,11 +63,9 @@ const createBotSchema = z
     leverage: z.number().int().min(1).max(125),
     autoStart: z.boolean(),
 
-    // PORTFOLIO_REBALANCE & ALPHA_SIGNAL shared
+    // PORTFOLIO_REBALANCE specific
     strategyCode: z.string().trim().optional(),
     candleInterval: z.enum(["1s", "1m", "5m", "15m", "1h", "4h", "1d"]),
-
-    // PORTFOLIO_REBALANCE specific
     universe: z.string().trim().optional(),
     budgetUsdt: z.string().trim().optional(),
     minNotionalUsdt: z.string().trim().optional(),
@@ -83,9 +76,6 @@ const createBotSchema = z
     upperPrice: z.string().trim().optional(),
     gridLevels: z.number().int().optional(),
     quantityPerGrid: z.string().trim().optional(),
-
-    // ALPHA_SIGNAL specific
-    orderQuantity: z.string().trim().optional(),
   })
   .superRefine((val, ctx) => {
     if (val.botType === "PORTFOLIO_REBALANCE") {
@@ -179,30 +169,6 @@ const createBotSchema = z
         });
       }
     }
-
-    if (val.botType === "ALPHA_SIGNAL") {
-      if (!val.symbol) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["symbol"],
-          message: "Cặp coin (VD: BTCUSDT) là bắt buộc",
-        });
-      }
-      if (!val.strategyCode) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["strategyCode"],
-          message: "Strategy Code là bắt buộc",
-        });
-      }
-      if (!val.orderQuantity || !isPositiveFinancial(val.orderQuantity)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["orderQuantity"],
-          message: "Khối lượng mỗi lệnh phải > 0",
-        });
-      }
-    }
   });
 
 type CreateBotFormValues = z.infer<typeof createBotSchema>;
@@ -246,7 +212,6 @@ export function CreateBotDialog({
       upperPrice: "105000",
       gridLevels: 5,
       quantityPerGrid: "0.01",
-      orderQuantity: "0.01",
     },
   });
 
@@ -338,7 +303,7 @@ export function CreateBotDialog({
               : {}),
           },
         };
-      } else if (values.botType === "GRID_TRADING") {
+      } else {
         payload = {
           name: values.name,
           botType: "GRID_TRADING",
@@ -358,24 +323,6 @@ export function CreateBotDialog({
             ),
             gridLevels: values.gridLevels ?? 5,
             quantityPerGrid: toBigNumber(values.quantityPerGrid || "0").toFixed(
-              8,
-              BigNumber.ROUND_DOWN,
-            ),
-          },
-        };
-      } else {
-        payload = {
-          name: values.name,
-          botType: "ALPHA_SIGNAL",
-          symbol: (values.symbol || "BTCUSDT").toUpperCase(),
-          marketMode: values.marketMode as MarketMode,
-          leverage,
-          autoStart: values.autoStart,
-          ...executionExtra,
-          parameters: {
-            strategyCode: values.strategyCode,
-            candleInterval: values.candleInterval,
-            orderQuantity: toBigNumber(values.orderQuantity || "0").toFixed(
               8,
               BigNumber.ROUND_DOWN,
             ),
@@ -407,8 +354,8 @@ export function CreateBotDialog({
             <span>Tạo Trading Bot mới</span>
           </DialogTitle>
           <DialogDescription>
-            Hỗ trợ danh mục đa coin (Portfolio Rebalance), lưới giá (Grid) và
-            tín hiệu đơn coin (Alpha Signal).
+            Hỗ trợ danh mục đa coin (Portfolio Rebalance) và lưới giá (Grid
+            Trading).
           </DialogDescription>
         </DialogHeader>
 
@@ -416,7 +363,7 @@ export function CreateBotDialog({
           {/* Strategy Selector */}
           <div>
             <label className={labelClass}>Loại chiến lược</label>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {BOT_TYPES.map((t) => {
                 const active = botType === t.value;
                 return (
@@ -756,85 +703,6 @@ export function CreateBotDialog({
                   {errors.quantityPerGrid && (
                     <p className="mt-1 text-[11px] text-rose-500">
                       {errors.quantityPerGrid.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ALPHA_SIGNAL Fields */}
-          {botType === "ALPHA_SIGNAL" && (
-            <div className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="bot-alpha-symbol" className={labelClass}>
-                    Symbol
-                  </label>
-                  <input
-                    id="bot-alpha-symbol"
-                    type="text"
-                    {...register("symbol")}
-                    className={inputClass}
-                    placeholder="BTCUSDT"
-                  />
-                  {errors.symbol && (
-                    <p className="mt-1 text-[11px] text-rose-500">
-                      {errors.symbol.message}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <label htmlFor="bot-alpha-strategy" className={labelClass}>
-                    Strategy Code
-                  </label>
-                  <input
-                    id="bot-alpha-strategy"
-                    type="text"
-                    {...register("strategyCode")}
-                    className={inputClass}
-                    placeholder="ALPHA_CONFLUENCE_01"
-                  />
-                  {errors.strategyCode && (
-                    <p className="mt-1 text-[11px] text-rose-500">
-                      {errors.strategyCode.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="bot-alpha-interval" className={labelClass}>
-                    Timeframe
-                  </label>
-                  <select
-                    id="bot-alpha-interval"
-                    {...register("candleInterval")}
-                    className={inputClass}
-                  >
-                    {STRATEGY_INTERVALS.map((iv) => (
-                      <option key={iv} value={iv}>
-                        {iv}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="bot-alpha-qty" className={labelClass}>
-                    Order Quantity
-                  </label>
-                  <input
-                    id="bot-alpha-qty"
-                    type="text"
-                    inputMode="decimal"
-                    {...register("orderQuantity")}
-                    className={inputClass}
-                    placeholder="0.01"
-                  />
-                  {errors.orderQuantity && (
-                    <p className="mt-1 text-[11px] text-rose-500">
-                      {errors.orderQuantity.message}
                     </p>
                   )}
                 </div>
