@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, LogIn, LogOut, Menu, User, X } from "lucide-react";
+import { Activity, LogIn, LogOut, Menu, User, UserPlus, X } from "lucide-react";
 import { ModeToggle } from "@/components/common/ModeToggle";
 import { MENU_ITEMS } from "@/components/layouts/constants";
 import { NavLink } from "@/components/layouts/Header/NavLink";
@@ -139,12 +139,20 @@ export const Header = () => {
                 </Button>
               </div>
             ) : (
-              <Link href={Routes.LOGIN} className="hidden sm:inline-flex">
-                <Button variant="container" color="primary" size="sm">
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span>Sign In</span>
-                </Button>
-              </Link>
+              <div className="hidden items-center gap-2 sm:flex">
+                <Link href={Routes.REGISTER}>
+                  <Button variant="outline" color="default" size="sm">
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Sign Up</span>
+                  </Button>
+                </Link>
+                <Link href={Routes.LOGIN}>
+                  <Button variant="container" color="primary" size="sm">
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Sign In</span>
+                  </Button>
+                </Link>
+              </div>
             )}
 
             <button
@@ -194,20 +202,36 @@ export const Header = () => {
                     <span>Logout ({userDetail.username})</span>
                   </Button>
                 ) : (
-                  <Link
-                    href={Routes.LOGIN}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    <Button
-                      variant="container"
-                      color="primary"
-                      size="sm"
-                      className="w-full"
+                  <div className="flex flex-col gap-2">
+                    <Link
+                      href={Routes.REGISTER}
+                      onClick={() => setIsMobileMenuOpen(false)}
                     >
-                      <LogIn className="h-3.5 w-3.5" />
-                      <span>Sign In</span>
-                    </Button>
-                  </Link>
+                      <Button
+                        variant="outline"
+                        color="default"
+                        size="sm"
+                        className="w-full"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        <span>Sign Up</span>
+                      </Button>
+                    </Link>
+                    <Link
+                      href={Routes.LOGIN}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      <Button
+                        variant="container"
+                        color="primary"
+                        size="sm"
+                        className="w-full"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        <span>Sign In</span>
+                      </Button>
+                    </Link>
+                  </div>
                 )}
               </div>
             </div>
