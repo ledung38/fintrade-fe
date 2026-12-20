@@ -5,4 +5,5 @@ export enum Routes {
   BOTS = "/bots",
   WALLET = "/wallet",
   LOGIN = "/login",
+  REGISTER = "/register",
 }
