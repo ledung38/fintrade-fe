@@ -40,7 +40,7 @@ const QUICK_MODULES = [
     href: Routes.BOTS,
     title: "Algorithmic & Combo Bots",
     description:
-      "Quản lý Grid, Alpha Signal & Portfolio Rebalance Bot, theo dõi bot_position và độ trễ pipeline.",
+      "Quản lý Grid & Portfolio Rebalance Bot, theo dõi bot_position và độ trễ pipeline.",
     icon: Bot,
     badge: "Bước FE-3",
   },

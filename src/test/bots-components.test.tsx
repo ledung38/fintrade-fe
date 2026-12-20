@@ -95,16 +95,6 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
         .spyOn(botApi, "getUserBots")
         .mockResolvedValue([MOCK_PORTFOLIO_BOT, MOCK_GRID_BOT]);
       jest.spyOn(botApi, "getSignalPipelineStatus").mockResolvedValue({
-        activeAlphaBots: 1,
-        totalSignalsReceived: 40,
-        totalOrdersTriggered: 12,
-        totalSkippedStale: 0,
-        totalSkippedDuplicate: 1,
-        totalSkippedNoMatch: 2,
-        totalOrderErrors: 0,
-        lastSignalId: "ALPHA_01:BTCUSDT:5m:1700",
-        lastSignalLatencyMs: 14,
-        lastQueueLagMs: 5,
         rebalance: {
           activePortfolioBots: 1,
           totalRebalancesReceived: 8,

@@ -28,7 +28,7 @@ export type LedgerReferenceType =
   | "TRADE_SETTLEMENT"
   | "TRADING_FEE";
 
-export type BotType = "GRID_TRADING" | "ALPHA_SIGNAL" | "PORTFOLIO_REBALANCE";
+export type BotType = "GRID_TRADING" | "PORTFOLIO_REBALANCE";
 
 export type KlineInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 export type CandleInterval = "1s" | KlineInterval;
@@ -431,16 +431,6 @@ export interface RebalancePipelineStatus {
 }
 
 export interface SignalPipelineStatus {
-  activeAlphaBots: number;
-  totalSignalsReceived: number;
-  totalOrdersTriggered: number;
-  totalSkippedStale: number;
-  totalSkippedDuplicate: number;
-  totalSkippedNoMatch: number;
-  totalOrderErrors: number;
-  lastSignalId: string | null;
-  lastSignalLatencyMs: number | null;
-  lastQueueLagMs: number | null;
   rebalance?: RebalancePipelineStatus;
 }
 
