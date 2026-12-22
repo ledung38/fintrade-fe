@@ -13,13 +13,16 @@ import {
   Radio,
   RefreshCw,
   Square,
+  Store,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { formatFinancial, toBigNumber } from "@/lib/utils/financial";
 import {
+  botAgentApi,
   botApi,
   marketApi,
   orderApi,
@@ -31,6 +34,7 @@ import {
 } from "@/services/realtime/centrifugo-client";
 import useBoundStore from "@/stores";
 import type {
+  BotAgentSummary,
   BotConfig,
   BotEquityPointWsPayload,
   BotExecutionWsPayload,
@@ -41,17 +45,21 @@ import type {
   RealtimeGatewayStatus,
   SignalPipelineStatus,
 } from "@/types/trading";
+import { BotAgentDetailDialog } from "./components/BotAgentDetailDialog";
+import { BotMarketplacePanel } from "./components/BotMarketplacePanel";
 import {
   BotPositionsDrawer,
   type BotDrawerTab,
 } from "./components/BotPositionsDrawer";
+import { CopyBotAgentDialog } from "./components/CopyBotAgentDialog";
 import { CreateBotDialog } from "./components/CreateBotDialog";
 import { LiveExecutionFeed } from "./components/LiveExecutionFeed";
 import { MultiBotComparePanel } from "./components/MultiBotComparePanel";
 import { PipelineHealthPanel } from "./components/PipelineHealthPanel";
+import { UploadBotAgentDialog } from "./components/UploadBotAgentDialog";
 import { applyBotStatusWsEvent } from "./utils/bot-live-mtm";
 
-type ActiveTab = "BOTS" | "COMPARE" | "HEALTH";
+type ActiveTab = "BOTS" | "MARKETPLACE" | "COMPARE" | "HEALTH";
 type TypeFilter = "ALL" | BotType;
 
 const BOT_TYPE_LABELS: Record<BotType, string> = {
@@ -83,6 +91,7 @@ export function BotsDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("BOTS");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
   const [bots, setBots] = useState<BotConfig[]>([]);
+  const [agents, setAgents] = useState<BotAgentSummary[]>([]);
   const [signalStatus, setSignalStatus] = useState<SignalPipelineStatus | null>(
     null,
   );
@@ -98,6 +107,9 @@ export function BotsDashboard() {
   const [loading, setLoading] = useState(false);
   const [busyBotId, setBusyBotId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [detailAgent, setDetailAgent] = useState<BotAgentSummary | null>(null);
+  const [copyAgent, setCopyAgent] = useState<BotAgentSummary | null>(null);
   const [positionsBot, setPositionsBot] = useState<BotConfig | null>(null);
   const [drawerInitialTab, setDrawerInitialTab] =
     useState<BotDrawerTab>("POSITIONS");
@@ -115,15 +127,18 @@ export function BotsDashboard() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    const [botsRes, sigRes, mktRes, rtRes, qRes] = await Promise.allSettled([
-      botApi.getUserBots(),
-      botApi.getSignalPipelineStatus(),
-      marketApi.getPipelineStatus(),
-      realtimeApi.getStatus(),
-      orderApi.getQueueStatus(),
-    ]);
+    const [botsRes, agentsRes, sigRes, mktRes, rtRes, qRes] =
+      await Promise.allSettled([
+        botApi.getUserBots(),
+        botAgentApi.listAgents(),
+        botApi.getSignalPipelineStatus(),
+        marketApi.getPipelineStatus(),
+        realtimeApi.getStatus(),
+        orderApi.getQueueStatus(),
+      ]);
 
     if (botsRes.status === "fulfilled") setBots(botsRes.value);
+    if (agentsRes.status === "fulfilled") setAgents(agentsRes.value);
     if (sigRes.status === "fulfilled") setSignalStatus(sigRes.value);
     if (mktRes.status === "fulfilled") setMarketPipeline(mktRes.value);
     if (rtRes.status === "fulfilled") setRealtimeStatus(rtRes.value);
@@ -187,6 +202,16 @@ export function BotsDashboard() {
           setLivePositionVersion((v) => v + 1);
         } else if (msg.type === "BOT_EQUITY_POINT") {
           setLiveEquityEvent(msg.data);
+        } else if (msg.type === "BOT_AGENT_UPDATE") {
+          if (msg.data.passed) {
+            toast.success(msg.data.summary);
+          } else if (msg.data.status === "REJECTED") {
+            toast.error(msg.data.summary);
+          }
+          void botAgentApi
+            .listAgents()
+            .then((list) => setAgents(list))
+            .catch(() => {});
         }
       },
       { isPrivate: true, userId: userDetail.id },
@@ -319,6 +344,15 @@ export function BotsDashboard() {
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Refresh</span>
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setUploadOpen(true)}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Upload Bot</span>
+          </Button>
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
             <span>Tạo Bot mới</span>
@@ -363,7 +397,7 @@ export function BotsDashboard() {
 
       {/* Top-level Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("BOTS")}
@@ -376,6 +410,19 @@ export function BotsDashboard() {
           >
             <Bot className="h-3.5 w-3.5" />
             <span>My Bots ({bots.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("MARKETPLACE")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors",
+              activeTab === "MARKETPLACE"
+                ? "bg-primary text-primary-foreground"
+                : "bg-card text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Store className="h-3.5 w-3.5" />
+            <span>Bot Marketplace ({agents.length})</span>
           </button>
           <button
             type="button"
@@ -475,6 +522,11 @@ export function BotsDashboard() {
                             <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                               #{bot.id}
                             </span>
+                            {bot.botAgentId && (
+                              <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-400">
+                                COPY #{bot.botAgentId}
+                              </span>
+                            )}
                             <span
                               className={cn(
                                 "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
@@ -630,6 +682,15 @@ export function BotsDashboard() {
           onClear={() => setExecutionFeed([])}
         />
         </div>
+      ) : activeTab === "MARKETPLACE" ? (
+        <BotMarketplacePanel
+          agents={agents}
+          currentUserId={userDetail?.id}
+          loading={loading}
+          onUploadClick={() => setUploadOpen(true)}
+          onSelectDetail={(agent) => setDetailAgent(agent)}
+          onCopyClick={(agent) => setCopyAgent(agent)}
+        />
       ) : activeTab === "COMPARE" ? (
         <MultiBotComparePanel bots={bots} />
       ) : (
@@ -651,6 +712,48 @@ export function BotsDashboard() {
             .getSignalPipelineStatus()
             .then((s) => setSignalStatus(s))
             .catch(() => {});
+        }}
+      />
+
+      <UploadBotAgentDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onUploaded={(agent) => {
+          setAgents((prev) => {
+            const exists = prev.some((a) => a.id === agent.id);
+            return exists
+              ? prev.map((a) => (a.id === agent.id ? agent : a))
+              : [agent, ...prev];
+          });
+          setActiveTab("MARKETPLACE");
+        }}
+      />
+
+      <CopyBotAgentDialog
+        agent={copyAgent}
+        onClose={() => setCopyAgent(null)}
+        onCopied={(created) => {
+          setBots((prev) => [created, ...prev]);
+          setActiveTab("BOTS");
+          void botAgentApi
+            .listAgents()
+            .then((list) => setAgents(list))
+            .catch(() => {});
+        }}
+      />
+
+      <BotAgentDetailDialog
+        agent={detailAgent}
+        onClose={() => setDetailAgent(null)}
+        onCopyClick={(agent) => {
+          setDetailAgent(null);
+          setCopyAgent(agent);
+        }}
+        onAgentUpdated={(updated) => {
+          setAgents((prev) =>
+            prev.map((a) => (a.id === updated.id ? updated : a)),
+          );
+          setDetailAgent(updated);
         }}
       />
 

@@ -170,6 +170,12 @@ export function PersonalEquityPanel({
             >
               {formatFinancial(metrics.latestRoiPct, 2, { showSign: true })}%
             </div>
+            {metrics.twrRoiPct !== undefined && (
+              <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                TWR:{" "}
+                {formatFinancial(metrics.twrRoiPct, 2, { showSign: true })}%
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-border bg-background p-3">
