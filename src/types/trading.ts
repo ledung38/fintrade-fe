@@ -316,9 +316,136 @@ export interface Trade {
 }
 
 // ---- Bots & Portfolio Positions ----
+export type BotAgentStatus =
+  | "DRAFT"
+  | "SIMULATING"
+  | "ACTIVE"
+  | "REJECTED"
+  | "PAUSED"
+  | "ARCHIVED";
+
+export type BotAgentVisibility = "PUBLIC" | "PRIVATE";
+
+export interface SimulationGateCheck {
+  name: string;
+  passed: boolean;
+  actual: string | number | boolean | null;
+  threshold: string | number | boolean;
+  message?: string;
+}
+
+export interface BotAgentSimulationReport {
+  passed: boolean;
+  barsEvaluated: number;
+  sharpe: number;
+  totalReturnPct: number;
+  maxDrawdownPct: number;
+  activeRatio: number;
+  avgTurnover: number;
+  evalMsPerBar: number;
+  astPassed: boolean;
+  lookaheadPassed: boolean;
+  maxLookaheadDiff?: number;
+  gateChecks: SimulationGateCheck[];
+  equityCurve: Array<{ timestamp: number; nav: number; roiPct: number }>;
+  error?: string | null;
+  simulatedAt: string;
+}
+
+export interface BotAgentSimulationSummary {
+  passed: boolean;
+  sharpe: number;
+  totalReturnPct: number;
+  maxDrawdownPct: number;
+  activeRatio: number;
+  lookaheadPassed: boolean;
+  barsEvaluated: number;
+  error?: string | null;
+}
+
+export interface BotAgentSummary {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  creatorUserId: number;
+  creatorUsername: string | null;
+  creatorName: string | null;
+  status: BotAgentStatus;
+  visibility: BotAgentVisibility;
+  mode: "SPOT_LONG_ONLY" | "FUTURES_LONG_SHORT";
+  universe: string;
+  candleInterval: KlineInterval;
+  maxWeight: string;
+  minBarsRequired: number;
+  requiresDerivatives: boolean;
+  version: number;
+  artifactSha256: string;
+  modelNav: string;
+  liveRoiPct: string;
+  liveMaxDrawdownPct: string;
+  livePeakNav: string;
+  activeCopiersCount: number;
+  simulatedAt: string | null;
+  simulationSummary: BotAgentSimulationSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BotAgentDetail extends BotAgentSummary {
+  configJson: Record<string, unknown>;
+  simulationReport: BotAgentSimulationReport | null;
+  modelPositions?: {
+    cashUsdt: string;
+    holdings: Record<string, { quantity: string; avgPrice: string }>;
+    totalFeesUsdt?: string;
+    lastRebalanceId?: string | null;
+    updatedAt?: string;
+  };
+  sourceFiles?: Array<{ filename: string; content: string; sha256: string }>;
+}
+
+export interface BotAgentEquityHistoryResponse {
+  botAgentId: number;
+  code: string;
+  name: string;
+  range: EquityRange;
+  metrics: EquityMetrics;
+  points: Array<{
+    timestamp: number;
+    nav: string;
+    roiPct: string;
+    drawdownPct: string;
+    triggerSource: string;
+  }>;
+}
+
+export interface CopyBotAgentRequest {
+  name?: string;
+  budgetUsdt: string;
+  executionMode?: ExecutionMode;
+  credentialId?: number;
+  minNotionalUsdt?: string;
+  turnoverDeadbandPct?: string;
+  autoStart?: boolean;
+}
+
+export interface UpdateBotAgentSettingsRequest {
+  visibility?: BotAgentVisibility;
+  status?: "ACTIVE" | "PAUSED" | "ARCHIVED";
+}
+
+export interface ListBotAgentsParams {
+  mine?: boolean;
+  interval?: string;
+  universe?: string;
+  sortBy?: "liveRoiPct" | "activeCopiersCount" | "createdAt";
+}
+
 export interface BotConfig {
   id: number;
   userId: number;
+  botAgentId?: number | null;
   botType: BotType;
   symbol: string;
   name: string;
@@ -326,6 +453,7 @@ export interface BotConfig {
   leverage: number;
   executionMode?: ExecutionMode;
   credentialId?: number | null;
+  netCapitalUsdt?: string | null;
   parameters: Record<string, unknown>;
   isActive: boolean;
   realizedPnl: string;
@@ -339,6 +467,7 @@ export interface BotConfig {
 export interface CreateBotRequest {
   name: string;
   botType: BotType;
+  botAgentId?: number;
   symbol?: string;
   marketMode?: MarketMode;
   leverage?: number;
@@ -491,6 +620,7 @@ export interface EquityMetrics {
   latestEquityUsdt: string;
   latestTotalPnl: string;
   latestRoiPct: string;
+  twrRoiPct?: string;
   peakEquityUsdt: string;
   maxDrawdownPct: string;
   snapshotCount: number;
@@ -620,6 +750,19 @@ export interface BotExecutionWsPayload {
   timestamp: number;
 }
 
+export interface BotAgentUpdatedWsPayload {
+  event: "bot.agent.updated";
+  botAgentId: number;
+  userId: number;
+  code: string;
+  name: string;
+  status: BotAgentStatus;
+  version: number;
+  passed?: boolean;
+  summary: string;
+  timestamp: number;
+}
+
 export type PersonalChannelEvent =
   | { type: "ORDER_UPDATE"; event: string; data: unknown }
   | { type: "TRADE_EXECUTED"; role?: string; data: unknown }
@@ -631,4 +774,9 @@ export type PersonalChannelEvent =
       data: BotPositionUpdateWsPayload;
     }
   | { type: "BOT_EQUITY_POINT"; event: string; data: BotEquityPointWsPayload }
-  | { type: "BOT_EXECUTION"; event: string; data: BotExecutionWsPayload };
+  | { type: "BOT_EXECUTION"; event: string; data: BotExecutionWsPayload }
+  | {
+      type: "BOT_AGENT_UPDATE";
+      event: string;
+      data: BotAgentUpdatedWsPayload;
+    };
