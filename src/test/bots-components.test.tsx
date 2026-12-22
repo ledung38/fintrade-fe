@@ -7,8 +7,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { BotsDashboard } from "@/modules/bots/BotsDashboard";
+import { BotMarketplacePanel } from "@/modules/bots/components/BotMarketplacePanel";
 import { BotPositionsDrawer } from "@/modules/bots/components/BotPositionsDrawer";
 import { normalizeLineData } from "@/modules/bots/components/BotProfitChart";
+import { CopyBotAgentDialog } from "@/modules/bots/components/CopyBotAgentDialog";
 import { CreateBotDialog } from "@/modules/bots/components/CreateBotDialog";
 import { MultiBotComparePanel } from "@/modules/bots/components/MultiBotComparePanel";
 import {
@@ -17,6 +19,7 @@ import {
   computeLiveBotMtmPoint,
 } from "@/modules/bots/utils/bot-live-mtm";
 import {
+  botAgentApi,
   botApi,
   exchangeApi,
   marketApi,
@@ -25,7 +28,11 @@ import {
 } from "@/services/fintrade";
 import { centrifugoClient } from "@/services/realtime/centrifugo-client";
 import useBoundStore from "@/stores";
-import type { BotConfig, PersonalChannelEvent } from "@/types/trading";
+import type {
+  BotAgentSummary,
+  BotConfig,
+  PersonalChannelEvent,
+} from "@/types/trading";
 
 jest.mock("sonner", () => ({
   toast: {
@@ -94,6 +101,7 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
       jest
         .spyOn(botApi, "getUserBots")
         .mockResolvedValue([MOCK_PORTFOLIO_BOT, MOCK_GRID_BOT]);
+      jest.spyOn(botAgentApi, "listAgents").mockResolvedValue([]);
       jest.spyOn(botApi, "getSignalPipelineStatus").mockResolvedValue({
         rebalance: {
           activePortfolioBots: 1,
@@ -493,6 +501,7 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
           return jest.fn();
         });
 
+      jest.spyOn(botAgentApi, "listAgents").mockResolvedValue([]);
       render(<BotsDashboard />);
 
       await waitFor(() => {
@@ -584,6 +593,102 @@ describe("FinTrade FE-3 Bots, Isolated Positions & Pipeline Health", () => {
       });
       expect(onCreated).toHaveBeenCalledWith(MOCK_PORTFOLIO_BOT);
       expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe("BotMarketplacePanel & CopyBotAgentDialog", () => {
+    const MOCK_AGENT: BotAgentSummary = {
+      id: 77,
+      code: "pool_1h_combo_invvol",
+      name: "Pool 1H Combo InvVol",
+      description: "2-alpha 1h combo",
+      creatorUserId: 1,
+      creatorUsername: "admin",
+      creatorName: "Admin",
+      status: "ACTIVE",
+      visibility: "PUBLIC",
+      mode: "SPOT_LONG_ONLY",
+      universe: "TOP20",
+      candleInterval: "1h",
+      maxWeight: "0.400000",
+      minBarsRequired: 200,
+      requiresDerivatives: true,
+      version: 1,
+      artifactSha256: "abc123",
+      modelNav: "112.45000000",
+      liveRoiPct: "12.450000",
+      liveMaxDrawdownPct: "3.200000",
+      livePeakNav: "115.00000000",
+      activeCopiersCount: 5,
+      simulatedAt: "2026-12-22T01:00:00.000Z",
+      simulationSummary: {
+        passed: true,
+        sharpe: 1.44,
+        totalReturnPct: 50.15,
+        maxDrawdownPct: 14.18,
+        activeRatio: 0.75,
+        lookaheadPassed: true,
+        barsEvaluated: 500,
+      },
+      createdAt: "2026-12-22T01:00:00.000Z",
+      updatedAt: "2026-12-22T01:00:00.000Z",
+    };
+
+    it("renders marketplace BotAgent card with Live Model ROI, Sharpe, Copiers and triggers Copy Trade", async () => {
+      const onCopyClick = jest.fn();
+      const onSelectDetail = jest.fn();
+      render(
+        <BotMarketplacePanel
+          agents={[MOCK_AGENT]}
+          currentUserId={2}
+          loading={false}
+          onUploadClick={jest.fn()}
+          onSelectDetail={onSelectDetail}
+          onCopyClick={onCopyClick}
+        />,
+      );
+
+      expect(screen.getByText("Pool 1H Combo InvVol")).toBeInTheDocument();
+      expect(screen.getByText("+12.45%")).toBeInTheDocument();
+      expect(screen.getByText("1.44")).toBeInTheDocument();
+      expect(screen.getByText("5 copiers")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Copy Trade/i }));
+      expect(onCopyClick).toHaveBeenCalledWith(MOCK_AGENT);
+    });
+
+    it("submits 1-click CopyBotAgentDialog payload with BigNumber budgetUsdt", async () => {
+      jest.spyOn(exchangeApi, "listCredentials").mockResolvedValue([]);
+      const copySpy = jest
+        .spyOn(botAgentApi, "copyBotAgent")
+        .mockResolvedValue({ ...MOCK_PORTFOLIO_BOT, botAgentId: 77 });
+      const onCopied = jest.fn();
+      const onClose = jest.fn();
+
+      render(
+        <CopyBotAgentDialog
+          agent={MOCK_AGENT}
+          onClose={onClose}
+          onCopied={onCopied}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /Xác nhận Copy Trade/i }),
+      );
+
+      await waitFor(() => {
+        expect(copySpy).toHaveBeenCalledWith(77, {
+          name: "Copy: Pool 1H Combo InvVol",
+          budgetUsdt: "1000.00000000",
+          executionMode: "PAPER",
+          minNotionalUsdt: "10.00000000",
+          turnoverDeadbandPct: "0.02",
+          autoStart: true,
+        });
+      });
+      expect(onCopied).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 });
