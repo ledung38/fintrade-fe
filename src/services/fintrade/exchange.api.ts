@@ -31,6 +31,25 @@ export const exchangeApi = {
       params: refresh ? { refresh: "true" } : undefined,
     }),
 
+  getLiveFuturesAccount: (id: number) =>
+    apiClient.get<{
+      credentialId: number;
+      environment: ExchangeEnvironment;
+      balances: BinanceLiveBalanceItem[];
+      positions: {
+        symbol: string;
+        positionAmt: string;
+        entryPrice: string;
+        markPrice: string;
+        unRealizedProfit: string;
+        liquidationPrice: string;
+        leverage: string;
+        marginType: string;
+        isolatedMargin: string;
+      }[];
+      fetchedAt: string;
+    }>(`/exchange/credentials/${id}/futures`),
+
   updateRiskControls: (id: number, payload: UpdateCredentialRiskRequest) =>
     apiClient.patch<ExchangeCredential>(
       `/exchange/credentials/${id}/risk`,

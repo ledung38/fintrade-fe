@@ -60,7 +60,7 @@ const createBotSchema = z
     marketMode: z.enum(["SPOT", "FUTURES"]),
     executionMode: z.enum(["PAPER", "BINANCE_TESTNET", "BINANCE_LIVE"]),
     credentialId: z.number().int().optional(),
-    leverage: z.number().int().min(1).max(125),
+    leverage: z.number().int().min(1).max(5),
     autoStart: z.boolean(),
 
     // PORTFOLIO_REBALANCE specific
@@ -420,7 +420,7 @@ export function CreateBotDialog({
                 className={inputClass}
               >
                 <option value="SPOT">SPOT (1x)</option>
-                <option value="FUTURES">FUTURES (Schema Ready)</option>
+                <option value="FUTURES">FUTURES (Isolated • 1x–5x)</option>
               </select>
             </div>
           </div>
@@ -475,13 +475,13 @@ export function CreateBotDialog({
           {marketMode === "FUTURES" && (
             <div>
               <label htmlFor="bot-leverage" className={labelClass}>
-                Leverage (1x – 125x)
+                Leverage (Isolated Margin • 1x – 5x)
               </label>
               <input
                 id="bot-leverage"
                 type="number"
                 min={1}
-                max={125}
+                max={5}
                 {...register("leverage", { valueAsNumber: true })}
                 className={inputClass}
               />
