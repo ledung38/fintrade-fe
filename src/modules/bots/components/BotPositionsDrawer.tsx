@@ -694,16 +694,38 @@ export function BotPositionsDrawer({
                               })}
                             </td>
                             <td className="px-3.5 py-2.5 text-right text-foreground">
-                              {pos.markPrice
-                                ? formatFinancial(pos.markPrice, 4, {
-                                    trimTrailingZeros: true,
-                                  })
-                                : "--"}
+                              <div>
+                                {pos.markPrice
+                                  ? formatFinancial(pos.markPrice, 4, {
+                                      trimTrailingZeros: true,
+                                    })
+                                  : "--"}
+                              </div>
+                              {pos.marketMode === "FUTURES" &&
+                                pos.liquidationPrice && (
+                                  <div className="text-[10px] text-amber-500">
+                                    Liq:{" "}
+                                    {formatFinancial(pos.liquidationPrice, 4, {
+                                      trimTrailingZeros: true,
+                                    })}
+                                  </div>
+                                )}
                             </td>
                             <td className="px-3.5 py-2.5 text-right font-medium text-foreground">
-                              {pos.marketValueUsdt
-                                ? `$${formatFinancial(pos.marketValueUsdt, 2)}`
-                                : "--"}
+                              <div>
+                                {pos.marketValueUsdt
+                                  ? `$${formatFinancial(pos.marketValueUsdt, 2)}`
+                                  : "--"}
+                              </div>
+                              {pos.marketMode === "FUTURES" &&
+                                toBigNumber(pos.isolatedMargin).isGreaterThan(
+                                  0,
+                                ) && (
+                                  <div className="text-[10px] font-normal text-muted-foreground">
+                                    Margin: $
+                                    {formatFinancial(pos.isolatedMargin, 2)}
+                                  </div>
+                                )}
                             </td>
                             <td
                               className={cn(

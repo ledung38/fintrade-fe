@@ -26,7 +26,12 @@ export type LedgerReferenceType =
   | "ORDER_LOCK"
   | "ORDER_UNLOCK"
   | "TRADE_SETTLEMENT"
-  | "TRADING_FEE";
+  | "TRADING_FEE"
+  | "MARGIN_LOCK"
+  | "MARGIN_UNLOCK"
+  | "FUTURES_PNL_SETTLEMENT"
+  | "FUNDING_FEE"
+  | "LIQUIDATION";
 
 export type BotType = "GRID_TRADING" | "PORTFOLIO_REBALANCE";
 
